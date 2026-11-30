@@ -868,7 +868,7 @@
         sortedUsers.forEach(u => {
             const opt = document.createElement("option");
             opt.value = u.id;
-            opt.textContent = `${u.full_name}`;
+            opt.textContent = (u.full_name || "").toLocaleUpperCase("es-CL");
             filterSelect.appendChild(opt);
         });
 
