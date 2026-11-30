@@ -36,20 +36,20 @@
 <div class="glass-card p-6 rounded-3xl shadow-sm flex flex-col min-h-[600px] w-full">
     
     <!-- Encabezado del Tablero Scrum -->
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between border-b border-gray-100 pb-4 mb-4 gap-4">
-        <div>
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between border-b border-gray-100 pb-4 mb-4 gap-4">
+        <div class="lg:max-w-[290px] lg:shrink-0">
             <h4 class="text-sm font-bold text-black-dark flex items-center space-x-2">
                 <i class="fa-solid fa-square-poll-horizontal text-blue-corp text-lg"></i>
-                <span>Tablero de Tareas Ágiles (Scrum Board)</span>
+                <span class="whitespace-nowrap">Tablero de Tareas Ágiles (Scrum Board)</span>
             </h4>
             <p class="text-[10px] text-grey-main">Gestiona las tareas asignadas internamente y el progreso en tiempo real</p>
         </div>
         
-        <div class="flex flex-wrap items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3 lg:flex-1 lg:justify-end min-w-0">
             <!-- Filtro de Proyecto (Notas) -->
             <div class="flex items-center space-x-1.5">
-                <span class="text-[10px] font-bold text-grey-main uppercase tracking-wider">Proyecto:</span>
-                <select id="project-board-filter" onchange="filterBoardByProject()" class="text-xs bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 outline-none font-medium focus:ring-1 focus:ring-blue-corp/30">
+                <span class="text-[10px] font-bold text-grey-main uppercase tracking-wider whitespace-nowrap">Proyecto:</span>
+                <select id="project-board-filter" onchange="filterBoardByProject()" class="text-xs bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 outline-none font-medium focus:ring-1 focus:ring-blue-corp/30 max-w-[170px] truncate">
                     <option value="all">Todos los proyectos</option>
                 </select>
                 <!-- Botón eliminar proyecto activo (solo Admin/Supervisor) -->
@@ -63,8 +63,8 @@
             <!-- Filtro de Encargado (Asignado a) para Administrador y Área Administración -->
             {% if user.role.name == 'Administrador' or (user.area and 'administra' in user.area.name|lower) %}
             <div class="flex items-center space-x-1.5">
-                <span class="text-[10px] font-bold text-grey-main uppercase tracking-wider">Encargado:</span>
-                <select id="assignee-board-filter" onchange="filterBoardByAssignee()" class="text-xs bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 outline-none font-medium focus:ring-1 focus:ring-blue-corp/30 max-w-[190px] truncate">
+                <span class="text-[10px] font-bold text-grey-main uppercase tracking-wider whitespace-nowrap">Encargado:</span>
+                <select id="assignee-board-filter" onchange="filterBoardByAssignee()" class="text-xs bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 outline-none font-medium focus:ring-1 focus:ring-blue-corp/30 max-w-[170px] truncate">
                     <option value="all">Todos los encargados</option>
                     <option value="unassigned">Sin asignar</option>
                 </select>
@@ -75,19 +75,19 @@
                 {% if can_manage_projects_and_daily_tasks|default(false) %}
                 <button onclick="openNewNoteModal()" class="px-3 py-1.5 rounded-xl bg-blue-corp/10 text-blue-corp hover:bg-blue-corp hover:text-white transition-all flex items-center space-x-1 text-xs font-semibold">
                     <i class="fa-solid fa-folder-plus text-[10px]"></i>
-                    <span>Nuevo Proyecto</span>
+                    <span class="whitespace-nowrap">Nuevo Proyecto</span>
                 </button>
                 {% endif %}
                 {% if user.role.name in ['Administrador', 'Supervisor'] and not limited_scrum_dashboard %}
                 <button onclick="openNewTaskModal()" class="px-3 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500 hover:text-white transition-all flex items-center space-x-1 text-xs font-semibold">
                     <i class="fa-solid fa-plus text-[10px]"></i>
-                    <span>Nueva Tarea</span>
+                    <span class="whitespace-nowrap">Nueva Tarea</span>
                 </button>
                 {% endif %}
                 {% if can_manage_projects_and_daily_tasks|default(false) %}
                 <button onclick="openDailyTasksModal()" class="px-3 py-1.5 rounded-xl bg-purple-500/10 text-purple-600 hover:bg-purple-500 hover:text-white transition-all flex items-center space-x-1 text-xs font-semibold">
                     <i class="fa-solid fa-clock-rotate-left text-[10px]"></i>
-                    <span>Tareas Diarias</span>
+                    <span class="whitespace-nowrap">Tareas Diarias</span>
                 </button>
                 {% endif %}
             </div>
