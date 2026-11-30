@@ -262,8 +262,10 @@ def update_executive_status(
     current_user: User = Depends(PermissionChecker("credentials:manage"))
 ):
     """Actualiza el estado de activo/inactivo para todas las credenciales de un ejecutivo."""
-    query = db.query(Credential).filter(Credential.owner_id == current_user.id)
-        
+    # Las credenciales por ejecutivo se comparten entre Administradores y Supervisores
+    # (las importa una sola cuenta), igual que al listarlas, editarlas o eliminarlas.
+    query = db.query(Credential).filter(executive_credential_filter())
+
     from sqlalchemy import or_
     creds = query.filter(or_(
         Credential.title.endswith(f" - {person_name}"),
