@@ -219,7 +219,17 @@ def update_task(
                 updated_by_name=current_user.full_name,
                 note_title=note.title if note else "General",
             )
-            
+            if creator.id != current_user.id:
+                from app.services.push_service import notify_task_moved
+                background_tasks.add_task(
+                    notify_task_moved,
+                    creator_id=creator.id,
+                    task_id=db_task.id,
+                    task_title=db_task.title,
+                    status=db_task.status,
+                    moved_by_name=current_user.full_name,
+                )
+
     return db_task
 
 

@@ -83,3 +83,20 @@ def notify_chat_message(recipient_id: int, sender_id: int, sender_name: str, con
         url=f"/admin-chat?contact={sender_id}",
         tag=f"chat-{sender_id}",
     )
+
+
+TASK_STATUS_LABELS = {
+    "pending": "Por hacer", "todo": "Por hacer", "inprogress": "En curso",
+    "inreview": "En revisión", "completed": "Finalizada", "done": "Finalizada",
+}
+
+
+def notify_task_moved(creator_id: int, task_id: int, task_title: str, status: str, moved_by_name: str) -> None:
+    """Avisa a quien asignó la tarea que el encargado la movió de columna."""
+    send_push_to_user(
+        creator_id,
+        title="Tarea actualizada",
+        body=f"{moved_by_name} movió «{task_title}» a {TASK_STATUS_LABELS.get(status, status)}",
+        url="/dashboard",
+        tag=f"task-{task_id}",
+    )

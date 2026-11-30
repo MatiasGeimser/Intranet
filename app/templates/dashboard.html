@@ -822,6 +822,36 @@
         }
     }
 
+    // Actualiza el tablero en vivo: quien asignó una tarea ve cuando el encargado la mueve.
+    const TASK_STATUS_NAMES = { pending: "Por hacer", todo: "Por hacer", inprogress: "En curso", inreview: "En revisión", completed: "Finalizada", done: "Finalizada" };
+    async function refreshTasksLive() {
+        if (document.hidden || draggedTaskId) return;
+        try {
+            const response = await fetchAPI("/api/tasks");
+            if (!response || !response.ok) return;
+            const fresh = await response.json();
+            const previous = new Map(tasksList.map(t => [t.id, t]));
+            let changed = fresh.length !== tasksList.length;
+            fresh.forEach(task => {
+                const old = previous.get(task.id);
+                if (!old || old.status !== task.status || old.title !== task.title || old.assigned_to_user_id !== task.assigned_to_user_id) changed = true;
+                if (old && old.status !== task.status
+                    && String(task.created_by_id) === String(currentUserId)
+                    && String(task.assigned_to_user_id) !== String(currentUserId)) {
+                    const who = task.assigned_to_name || usersMap[task.assigned_to_user_id]?.full_name || "El encargado";
+                    showToast(`${who} movió «${task.title}» a ${TASK_STATUS_NAMES[task.status] || task.status}.`, "info");
+                }
+            });
+            if (!changed || draggedTaskId) return;
+            tasksList = fresh;
+            renderScrumBoard();
+        } catch (e) {
+            console.warn("No fue posible actualizar el tablero:", e);
+        }
+    }
+    setInterval(refreshTasksLive, 15000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshTasksLive(); });
+
     // Poblar selector de encargados (para Admin / Área Administración)
     function populateAssigneeSelector() {
         const filterSelect = document.getElementById("assignee-board-filter");
