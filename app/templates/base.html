@@ -157,17 +157,19 @@
             {% set is_natura_user = user.is_natura_user or (user.email and user.email.lower().endswith('@natura.cl')) %}
             {% set is_administration_area = user.area and user.area.name in ['Administración', 'Administracion'] %}
             {% set is_full_scrum_supervisor = user.role.name in ['Administrador', 'Supervisor'] and user.area and user.area.name in ['Administración', 'Administracion', 'Ventas'] %}
-            {% set is_technology_user = user.role.name in ['Usuario', 'Practicante'] and user.area and (user.area.name.lower().startswith('tecnolog') or user.area.name.lower() == 'it') %}
-            {% set is_delivery_records_only_user = user.email and user.email.lower() == 'rodrigo.torres@braincorp.cl' %}
+            {% set is_it_area = user.area and (user.area.name.lower().startswith('tecnolog') or user.area.name.lower().startswith('inform') or user.area.name.lower() == 'it') %}
+            {% set is_it_assets_only_user = user.email and user.email.lower() == 'rodrigo.torres@braincorp.cl' %}
 
-            {% if is_delivery_records_only_user %}
+            {% if is_it_assets_only_user %}
             <div class="pt-4 pb-2 px-4">
-                <p class="text-[10px] font-semibold text-[#8C8C8C] tracking-wider uppercase">Actas</p>
+                <p class="text-[10px] font-semibold text-[#8C8C8C] tracking-wider uppercase">Informática</p>
             </div>
-            <a href="/delivery-records"
-                class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 {% if active_page == 'delivery-records' %} bg-[#049DD9] text-white shadow-lg shadow-[#049DD9]/25 {% else %} text-[#8C8C8C] hover:bg-[#8C8C8C]/10 hover:text-white {% endif %}">
-                <i class="fa-solid fa-file-signature text-base"></i>
-                <span>Actas de Entrega</span>
+            <a href="/network"
+                class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 {% if active_page in ['it-assets', 'network', 'phone-numbers'] %} bg-[#049DD9] text-white shadow-lg shadow-[#049DD9]/25 {% else %} text-[#8C8C8C] hover:bg-[#8C8C8C]/10 hover:text-white {% endif %}">
+                <i class="fa-solid fa-server text-base"></i>
+                <span>Gestión Activos IT</span>
+                <span
+                    class="ml-auto text-[10px] bg-[#79F2E6]/20 text-[#79F2E6] px-2 py-0.5 rounded-full font-bold">IT</span>
             </a>
             {% elif is_natura_user or is_natura_manager %}
             {% if is_full_scrum_supervisor %}
@@ -184,11 +186,6 @@
                 class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 {% if active_page == 'documents' %} bg-[#049DD9] text-white shadow-lg shadow-[#049DD9]/25 {% else %} text-[#8C8C8C] hover:bg-[#8C8C8C]/10 hover:text-white {% endif %}">
                 <i class="fa-solid fa-folder-open text-base"></i>
                 <span>Gestión Documental</span>
-            </a>
-            <a href="/my-delivery-records"
-                class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 {% if active_page == 'my-delivery-records' %} bg-[#049DD9] text-white shadow-lg shadow-[#049DD9]/25 {% else %} text-[#8C8C8C] hover:bg-[#8C8C8C]/10 hover:text-white {% endif %}">
-                <i class="fa-solid fa-file-signature text-base"></i>
-                <span>Mis Actas</span>
             </a>
             {% if is_natura_manager %}
             <a href="/admin" class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 {% if active_page == 'admin' %} bg-[#049DD9] text-white {% else %} text-[#8C8C8C] hover:bg-[#8C8C8C]/10 hover:text-white {% endif %}">
@@ -236,14 +233,6 @@
             </a>
             {% endif %}
 
-            {% if ('it:manage' in user_perms or is_technology_user) and user.role.name != 'Administrador' %}
-            <a href="/delivery-records"
-                class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 {% if active_page == 'delivery-records' %} bg-[#049DD9] text-white shadow-lg shadow-[#049DD9]/25 {% else %} text-[#8C8C8C] hover:bg-[#8C8C8C]/10 hover:text-white {% endif %}">
-                <i class="fa-solid fa-file-signature text-base"></i>
-                <span>Actas de Terreno</span>
-            </a>
-            {% endif %}
-
             {% if user and user.role and user.role.name != 'Usuario' %}
             <a href="/admin-chat"
                 class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 {% if active_page == 'admin-chat' %} bg-[#049DD9] text-white shadow-lg shadow-[#049DD9]/25 {% else %} text-[#8C8C8C] hover:bg-[#8C8C8C]/10 hover:text-white {% endif %}">
@@ -267,11 +256,6 @@
                 <span>Directorio Corporativo</span>
             </a>
 
-            <a href="/my-delivery-records"
-                class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 {% if active_page == 'my-delivery-records' %} bg-[#049DD9] text-white shadow-lg shadow-[#049DD9]/25 {% else %} text-[#8C8C8C] hover:bg-[#8C8C8C]/10 hover:text-white {% endif %}">
-                <i class="fa-solid fa-file-signature text-base"></i>
-                <span>Mis Actas</span>
-            </a>
 
             {% if user.role.name == 'Administrador' or 'documents:read' in user_perms %}
             <a href="/documents"
@@ -289,7 +273,7 @@
             </a>
             {% endif %}
 
-            {% if user.role.name == 'Administrador' %}
+            {% if is_it_area %}
             <a href="/network"
                 class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 {% if active_page in ['it-assets', 'network', 'phone-numbers'] %} bg-[#049DD9] text-white shadow-lg shadow-[#049DD9]/25 {% else %} text-[#8C8C8C] hover:bg-[#8C8C8C]/10 hover:text-white {% endif %}">
                 <i class="fa-solid fa-server text-base"></i>
@@ -299,23 +283,6 @@
             </a>
             {% endif %}
 
-            {% if user.role.name == 'Administrador' or 'it:manage' in user_perms %}
-            <a href="/excel-converter"
-                class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 {% if active_page == 'excel-converter' %} bg-[#049DD9] text-white shadow-lg shadow-[#049DD9]/25 {% else %} text-[#8C8C8C] hover:bg-[#8C8C8C]/10 hover:text-white {% endif %}">
-                <i class="fa-solid fa-file-csv text-base"></i>
-                <span>Conversor Excel</span>
-                <span
-                    class="ml-auto text-[10px] bg-[#79F2E6]/20 text-[#79F2E6] px-2 py-0.5 rounded-full font-bold">CSV</span>
-            </a>
-
-            <a href="/duplicate-phones"
-                class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 {% if active_page == 'duplicate-phones' %} bg-[#049DD9] text-white shadow-lg shadow-[#049DD9]/25 {% else %} text-[#8C8C8C] hover:bg-[#8C8C8C]/10 hover:text-white {% endif %}">
-                <i class="fa-solid fa-phone-slash text-base"></i>
-                <span>Limpiar Teléfonos</span>
-                <span
-                    class="ml-auto text-[10px] bg-[#79F2E6]/20 text-[#79F2E6] px-2 py-0.5 rounded-full font-bold">EXCEL</span>
-            </a>
-            {% endif %}
 
 
 
@@ -330,11 +297,6 @@
                 <i class="fa-solid fa-sliders text-base"></i>
                 <span>Consola de Control</span>
             </a>
-            <a href="/delivery-records"
-                class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 {% if active_page == 'delivery-records' %} bg-[#049DD9] text-white shadow-lg shadow-[#049DD9]/25 {% else %} text-[#8C8C8C] hover:bg-[#8C8C8C]/10 hover:text-white {% endif %}">
-                <i class="fa-solid fa-file-signature text-base"></i>
-                <span>Actas de Entrega</span>
-            </a>
             {% endif %}
             {% endif %}
 
@@ -343,7 +305,7 @@
         <!-- Footer de Sidebar (Usuario Activo y Ajustes) -->
         <div class="p-4 border-t border-[#8C8C8C]/10 bg-[#262523]/50">
             <div class="flex items-center space-x-3 justify-between">
-                <a href="{{ '/delivery-records' if is_delivery_records_only_user else ('/documents' if is_natura_user else '/profile') }}"
+                <a href="{{ '/network' if is_it_assets_only_user else ('/documents' if is_natura_user else '/profile') }}"
                     class="flex items-center space-x-3 group cursor-pointer overflow-hidden max-w-[160px]">
                     <img src="{{ user.avatar_url or '/static/images/default-avatar.png' }}" alt="Avatar"
                         class="w-10 h-10 rounded-xl object-cover border border-[#8C8C8C]/30 group-hover:border-[#79F2E6] transition-colors duration-200">

@@ -4,7 +4,7 @@ from typing import List, Optional
 from app.core.database import get_db
 from app.models.it_asset import ITAsset
 from app.schemas.it_asset import ITAssetCreate, ITAssetUpdate, ITAssetResponse
-from app.api.deps import get_current_active_user, PermissionChecker
+from app.api.deps import require_it_area
 from app.services.audit_service import audit_service
 from app.models.user import User
 from app.services.excel_import_service import excel_import_service
@@ -19,7 +19,7 @@ def get_assets(
     asset_type: Optional[str] = None,
     status: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(PermissionChecker("it:manage"))
+    current_user: User = Depends(require_it_area)
 ):
     """Obtiene el inventario IT, filtrable por tipo y estado."""
     query = db.query(ITAsset)
@@ -33,7 +33,7 @@ def get_assets(
 @router.get("/stats")
 def get_asset_stats(
     db: Session = Depends(get_db),
-    current_user: User = Depends(PermissionChecker("it:manage"))
+    current_user: User = Depends(require_it_area)
 ):
     """Retorna contadores rápidos de activos por tipo y estado."""
     total = db.query(ITAsset).count()
@@ -60,7 +60,7 @@ async def import_assets_from_excel(
     request: Request,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: User = Depends(PermissionChecker("it:manage"))
+    current_user: User = Depends(require_it_area)
 ):
     """
     Importa Software y VLANs desde un archivo Excel.
@@ -151,7 +151,7 @@ def create_asset(
     request: Request,
     asset_data: ITAssetCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(PermissionChecker("it:manage"))
+    current_user: User = Depends(require_it_area)
 ):
     """Registra un nuevo activo IT en el inventario."""
     db_asset = ITAsset(**asset_data.model_dump(), created_by_id=current_user.id)
@@ -175,7 +175,7 @@ def update_asset(
     request: Request,
     asset_data: ITAssetUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(PermissionChecker("it:manage"))
+    current_user: User = Depends(require_it_area)
 ):
     """Actualiza los datos de un activo IT."""
     asset = db.query(ITAsset).filter(ITAsset.id == asset_id).first()
@@ -203,7 +203,7 @@ def delete_asset(
     asset_id: int,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(PermissionChecker("it:manage"))
+    current_user: User = Depends(require_it_area)
 ):
     """Elimina un activo del inventario IT."""
     asset = db.query(ITAsset).filter(ITAsset.id == asset_id).first()

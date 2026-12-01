@@ -3,14 +3,14 @@ from fastapi import Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.core.roles import can_use_chat, is_limited_role
+from app.core.roles import can_use_chat
 from app.api.deps import get_token_from_request
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.user import User
 from app.models.role import Role
 from app.services.natura_access import is_natura_manager
-from app.services.delivery_record_access import is_delivery_records_only_user
+from app.services.it_access import is_it_area_user, is_it_assets_only_user, is_it_assets_path
 from sqlalchemy.orm import joinedload, selectinload
 
 
@@ -92,42 +92,22 @@ class RoleAccessMiddleware(BaseHTTPMiddleware):
                     )
                 return RedirectResponse(url="/change-password", status_code=303)
 
-            if is_delivery_records_only_user(user):
-                if (
-                    (request.method == "GET" and (
-                        path == "/delivery-records"
-                        or path.startswith("/delivery-records/")
-                        or path.startswith("/api/delivery-records")
-                    ))
-                    or path in {"/api/auth/refresh", "/api/auth/logout"}
-                ):
+            if is_it_assets_only_user(user):
+                if is_it_assets_path(path) or path in {"/api/auth/refresh", "/api/auth/logout"}:
                     return _ALLOW
                 if path.startswith("/api/"):
                     return JSONResponse(
                         status_code=403,
-                        content={"detail": "Esta cuenta sólo tiene acceso a Actas de Entrega."},
+                        content={"detail": "Esta cuenta sólo tiene acceso a Gestión Activos IT."},
                     )
-                return RedirectResponse(url="/delivery-records", status_code=303)
+                return RedirectResponse(url="/network", status_code=303)
 
             if user.role.name == "Administrador":
                 return _ALLOW
 
-            is_it_manager = any(permission.code == "it:manage" for permission in user.role.permissions)
-            area_name = (user.area.name if user.area else "").strip().casefold()
-            is_technology_user = is_limited_role(user.role.name) and (area_name.startswith("tecnolog") or area_name == "it")
-            if (is_it_manager or is_technology_user) and (
-                path == "/delivery-records"
-                or path.startswith("/delivery-records/")
-                or path.startswith("/api/delivery-records")
-            ):
-                return _ALLOW
-
-            if (
-                path == "/my-delivery-records"
-                or (path.startswith("/actas/") and path.endswith("/firma"))
-                or path == "/api/delivery-records/mine"
-                or path.startswith("/api/delivery-records/") and path.endswith("/sign-intranet")
-            ):
+            # Gestión Activos IT: todo el área Tecnología, con cualquier rol.
+            # (Los endpoints validan el área de nuevo, también para Administradores.)
+            if is_it_area_user(user) and is_it_assets_path(path):
                 return _ALLOW
 
             if self._has_full_scrum_access(user) and self._is_allowed_full_scrum_request(request):

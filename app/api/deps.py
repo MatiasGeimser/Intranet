@@ -85,3 +85,15 @@ class PermissionChecker:
             )
             
         return current_user
+
+
+def require_it_area(current_user: User = Depends(get_current_active_user)) -> User:
+    """Gestión Activos IT es exclusiva para el área Tecnología (Informática)."""
+    from app.services.it_access import is_it_area_user
+
+    if not is_it_area_user(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Gestión Activos IT es exclusiva para el área de Informática.",
+        )
+    return current_user

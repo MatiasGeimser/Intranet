@@ -5,7 +5,7 @@ from typing import List, Optional
 from app.core.database import get_db
 from app.models.phone_number import PhoneNumber
 from app.schemas.phone_number import PhoneNumberCreate, PhoneNumberUpdate, PhoneNumberResponse
-from app.api.deps import get_current_active_user, PermissionChecker
+from app.api.deps import require_it_area
 from app.services.audit_service import audit_service
 from app.models.user import User
 
@@ -34,7 +34,7 @@ def get_phone_numbers(
     is_active : Optional[bool] = None,
     search    : Optional[str] = None,
     db        : Session = Depends(get_db),
-    current_user: User = Depends(PermissionChecker("it:manage"))
+    current_user: User = Depends(require_it_area)
 ):
     """Lista todos los números contratados con filtros opcionales."""
     ensure_phone_number_status_column(db)
@@ -61,7 +61,7 @@ def create_phone_number(
     request    : Request,
     data       : PhoneNumberCreate,
     db         : Session = Depends(get_db),
-    current_user: User = Depends(PermissionChecker("it:manage"))
+    current_user: User = Depends(require_it_area)
 ):
     """Registra un nuevo número contratado."""
     ensure_phone_number_status_column(db)
@@ -101,7 +101,7 @@ def update_phone_number(
     request    : Request,
     data       : PhoneNumberUpdate,
     db         : Session = Depends(get_db),
-    current_user: User = Depends(PermissionChecker("it:manage"))
+    current_user: User = Depends(require_it_area)
 ):
     """Actualiza los datos de un número contratado."""
     ensure_phone_number_status_column(db)
@@ -134,7 +134,7 @@ def delete_phone_number(
     phone_id   : int,
     request    : Request,
     db         : Session = Depends(get_db),
-    current_user: User = Depends(PermissionChecker("it:manage"))
+    current_user: User = Depends(require_it_area)
 ):
     """Elimina un número contratado."""
     ensure_phone_number_status_column(db)

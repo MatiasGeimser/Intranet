@@ -4,7 +4,7 @@ from typing import List, Optional
 from app.core.database import get_db
 from app.models.vlan import VLAN
 from app.schemas.vlan import VLANCreate, VLANUpdate, VLANResponse
-from app.api.deps import PermissionChecker
+from app.api.deps import require_it_area
 from app.services.audit_service import audit_service
 from app.models.user import User
 
@@ -15,7 +15,7 @@ router = APIRouter()
 def get_vlans(
     status: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(PermissionChecker("it:manage"))
+    current_user: User = Depends(require_it_area)
 ):
     """Obtiene todas las VLANs configuradas, filtrable por estado."""
     query = db.query(VLAN)
@@ -28,7 +28,7 @@ def get_vlans(
 def get_vlan(
     vlan_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(PermissionChecker("it:manage"))
+    current_user: User = Depends(require_it_area)
 ):
     """Obtiene una VLAN específica por su ID VLAN."""
     vlan = db.query(VLAN).filter(VLAN.vlan_id == vlan_id).first()
@@ -42,7 +42,7 @@ def create_vlan(
     request: Request,
     vlan_data: VLANCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(PermissionChecker("it:manage"))
+    current_user: User = Depends(require_it_area)
 ):
     """Registra una nueva VLAN."""
     
@@ -75,7 +75,7 @@ def update_vlan(
     request: Request,
     vlan_data: VLANUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(PermissionChecker("it:manage"))
+    current_user: User = Depends(require_it_area)
 ):
     """Actualiza los datos de una VLAN."""
     vlan = db.query(VLAN).filter(VLAN.vlan_id == vlan_id).first()
@@ -103,7 +103,7 @@ def delete_vlan(
     vlan_id: int,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(PermissionChecker("it:manage"))
+    current_user: User = Depends(require_it_area)
 ):
     """Elimina una VLAN."""
     vlan = db.query(VLAN).filter(VLAN.vlan_id == vlan_id).first()

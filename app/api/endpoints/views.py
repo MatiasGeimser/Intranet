@@ -5,16 +5,14 @@ from jinja2 import Environment, FileSystemLoader
 from sqlalchemy.orm import Session
 import os
 from typing import Optional
-from app.core.roles import can_use_chat, is_limited_role
+from app.core.roles import can_use_chat
 from app.core.database import get_db
 from app.api.deps import get_token_from_request
 from jose import jwt
 from app.core.config import settings
-from app.core.database_seed import ensure_delivery_record_signature_columns
 from app.models.user import User
-from app.models.delivery_record import DeliveryRecord
 from app.services.natura_access import is_natura_manager
-from app.services.delivery_record_access import is_delivery_records_only_user
+from app.services.it_access import is_it_area_user, is_it_assets_only_user
 
 router = APIRouter()
 
@@ -63,27 +61,6 @@ def can_manage_vault_folders(user: User) -> bool:
     )
 
 
-def can_manage_delivery_records(user: User) -> bool:
-    if is_delivery_records_only_user(user):
-        return False
-    area_name = (user.area.name if user.area else "").strip().casefold()
-    is_technology_user = user.role and is_limited_role(user.role.name) and (
-        area_name.startswith("tecnolog") or area_name == "it"
-    )
-    return bool(
-        user.role
-        and (
-            user.role.name == "Administrador"
-            or any(permission.code == "it:manage" for permission in user.role.permissions)
-            or is_technology_user
-        )
-    )
-
-
-def can_view_delivery_records(user: User) -> bool:
-    return is_delivery_records_only_user(user) or can_manage_delivery_records(user)
-
-
 @router.get("/sw.js", include_in_schema=False)
 def service_worker():
     """Service worker servido en la raíz para controlar todo el sitio (notificaciones push)."""
@@ -109,8 +86,8 @@ def login_view(request: Request, db: Session = Depends(get_db)):
     """Muestra la página de inicio de sesión. Si ya tiene sesión, redirige al Dashboard."""
     user = get_current_user_optional(request, db)
     if user and user.is_active:
-        if is_delivery_records_only_user(user):
-            return RedirectResponse(url="/delivery-records")
+        if is_it_assets_only_user(user):
+            return RedirectResponse(url="/network")
         use_documents_home = is_natura_user(user) and not has_full_scrum_access(user)
         return RedirectResponse(url="/documents" if use_documents_home else "/dashboard")
     
@@ -291,8 +268,7 @@ def it_assets_view(request: Request, db: Session = Depends(get_db)):
     if not user or not user.is_active:
         return RedirectResponse(url="/login")
 
-    permissions = [p.code for p in user.role.permissions]
-    if user.role.name != "Administrador" and "it:manage" not in permissions:
+    if not is_it_area_user(user):
         return RedirectResponse(url="/dashboard")
 
     return RedirectResponse(url="/network", status_code=303)
@@ -350,8 +326,7 @@ def network_view(request: Request, db: Session = Depends(get_db)):
     if not user or not user.is_active:
         return RedirectResponse(url="/login")
 
-    permissions = [p.code for p in user.role.permissions]
-    if user.role.name != "Administrador" and "it:manage" not in permissions:
+    if not is_it_area_user(user):
         return RedirectResponse(url="/dashboard")
 
     return templates.TemplateResponse(request=request, name="network_devices.html", context={
@@ -368,8 +343,7 @@ def phone_numbers_view(request: Request, db: Session = Depends(get_db)):
     if not user or not user.is_active:
         return RedirectResponse(url="/login")
 
-    permissions = [p.code for p in user.role.permissions]
-    if user.role.name != "Administrador" and "it:manage" not in permissions:
+    if not is_it_area_user(user):
         return RedirectResponse(url="/dashboard")
 
     return templates.TemplateResponse(request=request, name="phone_numbers.html", context={
@@ -377,179 +351,3 @@ def phone_numbers_view(request: Request, db: Session = Depends(get_db)):
         "active_page": "phone-numbers",
         "project_name": settings.PROJECT_NAME
     })
-
-
-@router.get("/delivery-records", response_class=HTMLResponse)
-def delivery_records_view(request: Request, db: Session = Depends(get_db)):
-    user = get_current_user_optional(request, db)
-    if not user or not user.is_active:
-        return RedirectResponse(url="/login")
-    if not can_view_delivery_records(user):
-        return RedirectResponse(url="/dashboard", status_code=status.HTTP_303_SEE_OTHER)
-    return templates.TemplateResponse(request=request, name="delivery_records.html", context={
-        "user": user,
-        "active_page": "delivery-records",
-        "project_name": settings.PROJECT_NAME,
-        "can_manage_records": can_manage_delivery_records(user),
-    })
-
-
-@router.get("/my-delivery-records", response_class=HTMLResponse)
-def my_delivery_records_view(request: Request, db: Session = Depends(get_db)):
-    user = get_current_user_optional(request, db)
-    if not user or not user.is_active:
-        return RedirectResponse(url="/login")
-    return templates.TemplateResponse(request=request, name="my_delivery_records.html", context={
-        "user": user,
-        "active_page": "my-delivery-records",
-        "project_name": settings.PROJECT_NAME,
-    })
-
-
-@router.get("/delivery-records/{record_id}/firma-terreno", response_class=HTMLResponse)
-def field_delivery_signature(record_id: int, request: Request, db: Session = Depends(get_db)):
-    import json
-
-    user = get_current_user_optional(request, db)
-    if not user or not user.is_active:
-        return RedirectResponse(url="/login")
-    if not can_manage_delivery_records(user):
-        return RedirectResponse(url="/dashboard", status_code=status.HTTP_303_SEE_OTHER)
-    ensure_delivery_record_signature_columns(db)
-    record = db.query(DeliveryRecord).filter(DeliveryRecord.id == record_id).first()
-    if not record or record.status == "signed":
-        return RedirectResponse(url="/delivery-records", status_code=status.HTTP_303_SEE_OTHER)
-
-    def parse_json(value, fallback):
-        try:
-            return json.loads(value or "")
-        except (TypeError, json.JSONDecodeError):
-            return fallback
-
-    return templates.TemplateResponse(request=request, name="delivery_signature.html", context={
-        "record": record,
-        "token": None,
-        "signature_endpoint": f"/api/delivery-records/{record.id}/sign-field",
-        "accessories": parse_json(record.accessories_json, []),
-        "migration_items": parse_json(record.migration_json, []),
-        "returned_equipment": parse_json(record.returned_equipment_json, {}),
-        "issuer_name": record.created_by.full_name if record.created_by else "GEIMSER",
-        "field_agent_name": user.full_name,
-        "project_name": settings.PROJECT_NAME,
-        "invalid_link": False,
-        "field_signature": True,
-        "return_url": "/delivery-records",
-    })
-
-
-@router.get("/actas/{record_id}/firma", response_class=HTMLResponse)
-def intranet_delivery_signature(record_id: int, request: Request, db: Session = Depends(get_db)):
-    import json
-
-    user = get_current_user_optional(request, db)
-    if not user or not user.is_active:
-        return RedirectResponse(url="/login")
-    ensure_delivery_record_signature_columns(db)
-    record = db.query(DeliveryRecord).filter(DeliveryRecord.id == record_id).first()
-    is_recipient = bool(
-        record
-        and record.status != "signed"
-        and record.recipient_email
-        and user.email
-        and record.recipient_email.strip().casefold() == user.email.strip().casefold()
-    )
-    if not is_recipient:
-        return RedirectResponse(url="/my-delivery-records", status_code=status.HTTP_303_SEE_OTHER)
-
-    def parse_json(value, fallback):
-        try:
-            return json.loads(value or "")
-        except (TypeError, json.JSONDecodeError):
-            return fallback
-
-    return templates.TemplateResponse(request=request, name="delivery_signature.html", context={
-        "record": record,
-        "token": None,
-        "signature_endpoint": f"/api/delivery-records/{record.id}/sign-intranet",
-        "accessories": parse_json(record.accessories_json, []),
-        "migration_items": parse_json(record.migration_json, []),
-        "returned_equipment": parse_json(record.returned_equipment_json, {}),
-        "issuer_name": record.created_by.full_name if record.created_by else "GEIMSER",
-        "field_agent_name": None,
-        "project_name": settings.PROJECT_NAME,
-        "invalid_link": False,
-        "field_signature": False,
-        "return_url": "/my-delivery-records",
-    })
-
-
-@router.get("/actas/firma/{token}", response_class=HTMLResponse)
-def public_delivery_signature(token: str, request: Request, db: Session = Depends(get_db)):
-    import hashlib
-    import json
-    from datetime import datetime, timezone
-
-    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
-    ensure_delivery_record_signature_columns(db)
-    record = db.query(DeliveryRecord).filter(DeliveryRecord.signature_token_hash == token_hash).first()
-    valid = bool(
-        record
-        and record.status != "signed"
-        and record.signature_expires_at.replace(tzinfo=timezone.utc) >= datetime.now(timezone.utc)
-    )
-    def parse_json(value, fallback):
-        try:
-            return json.loads(value or "")
-        except (TypeError, json.JSONDecodeError):
-            return fallback
-
-    return templates.TemplateResponse(request=request, name="delivery_signature.html", context={
-        "record": record if valid else None,
-        "token": token if valid else None,
-        "signature_endpoint": f"/api/delivery-records/sign/{token}" if valid else None,
-        "accessories": parse_json(record.accessories_json, []) if valid else [],
-        "migration_items": parse_json(record.migration_json, []) if valid else [],
-        "returned_equipment": parse_json(record.returned_equipment_json, {}) if valid else {},
-        "issuer_name": record.created_by.full_name if valid and record.created_by else "GEIMSER",
-        "field_agent_name": None,
-        "project_name": settings.PROJECT_NAME,
-        "invalid_link": not valid,
-        "field_signature": False,
-        "return_url": None,
-    })
-
-
-@router.get("/excel-converter", response_class=HTMLResponse)
-def excel_converter_view(request: Request, db: Session = Depends(get_db)):
-    """Muestra el módulo conversor de Excel a CSV de campos seleccionados."""
-    user = get_current_user_optional(request, db)
-    if not user or not user.is_active:
-        return RedirectResponse(url="/login")
-
-    permissions = [p.code for p in user.role.permissions]
-    if user.role.name != "Administrador" and "it:manage" not in permissions:
-        return RedirectResponse(url="/dashboard")
-
-    return templates.TemplateResponse(request=request, name="excel_converter.html", context={
-        "user": user,
-        "active_page": "excel-converter",
-        "project_name": settings.PROJECT_NAME
-    })
-
-@router.get("/duplicate-phones", response_class=HTMLResponse)
-def duplicate_phones_view(request: Request, db: Session = Depends(get_db)):
-    """Muestra el módulo para eliminar teléfonos duplicados de un Excel."""
-    user = get_current_user_optional(request, db)
-    if not user or not user.is_active:
-        return RedirectResponse(url="/login")
-
-    permissions = [p.code for p in user.role.permissions]
-    if user.role.name != "Administrador" and "it:manage" not in permissions:
-        return RedirectResponse(url="/dashboard")
-
-    return templates.TemplateResponse(request=request, name="duplicate_phones.html", context={
-        "user": user,
-        "active_page": "duplicate-phones",
-        "project_name": settings.PROJECT_NAME
-    })
-

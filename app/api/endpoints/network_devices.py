@@ -11,7 +11,7 @@ from app.schemas.network_devices import (
     SwitchInterfaceResponse,
     SwitchInterfaceUpdate
 )
-from app.api.deps import PermissionChecker
+from app.api.deps import require_it_area
 from app.services.audit_service import audit_service
 from app.services.network_device_import_service import network_device_import_service
 from app.models.user import User
@@ -45,7 +45,7 @@ def ensure_interface_management_columns(db: Session) -> None:
 @router.get("/workspaces")
 def get_workspace_options(
     db: Session = Depends(get_db),
-    current_user: User = Depends(PermissionChecker("it:manage"))
+    current_user: User = Depends(require_it_area)
 ):
     """Puestos disponibles para asociar físicamente un puerto del switch."""
     ensure_interface_management_columns(db)
@@ -56,7 +56,7 @@ def get_workspace_options(
 def get_switches(
     status: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(PermissionChecker("it:manage"))
+    current_user: User = Depends(require_it_area)
 ):
     """Obtiene lista de Switches configurados"""
     ensure_interface_management_columns(db)
@@ -70,7 +70,7 @@ def get_switches(
 def get_switch_details(
     switch_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(PermissionChecker("it:manage"))
+    current_user: User = Depends(require_it_area)
 ):
     """Obtiene detalles completos de un Switch con todas sus interfaces"""
     ensure_interface_management_columns(db)
@@ -85,7 +85,7 @@ def get_switch_interfaces(
     switch_id: int,
     connected_only: bool = False,
     db: Session = Depends(get_db),
-    current_user: User = Depends(PermissionChecker("it:manage"))
+    current_user: User = Depends(require_it_area)
 ):
     """Obtiene interfaces de un Switch"""
     ensure_interface_management_columns(db)
@@ -105,7 +105,7 @@ def get_switch_interfaces(
 def get_switch_stats(
     switch_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(PermissionChecker("it:manage"))
+    current_user: User = Depends(require_it_area)
 ):
     """Obtiene estadísticas de uso de puertos de un Switch"""
     ensure_interface_management_columns(db)
@@ -134,7 +134,7 @@ async def import_cisco_switch_config(
     request: Request,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: User = Depends(PermissionChecker("it:manage"))
+    current_user: User = Depends(require_it_area)
 ):
     """
     Importa configuración completa de un Switch Cisco desde Excel.
@@ -213,7 +213,7 @@ def update_switch_interface(
     request: Request,
     iface_data: SwitchInterfaceUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(PermissionChecker("it:manage"))
+    current_user: User = Depends(require_it_area)
 ):
     """Actualiza selectivamente la VLAN, descripción y tipo de dispositivo de una interfaz."""
     ensure_interface_management_columns(db)

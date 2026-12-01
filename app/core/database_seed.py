@@ -17,7 +17,6 @@ from app.models.admin_chat_presence import AdminChatPresence  # noqa: F401
 from app.models.document import Document  # noqa: F401
 from app.models.folder_access import FolderAccess  # noqa: F401
 from app.models.task import TaskComment  # noqa: F401
-from app.models.delivery_record import DeliveryRecord  # noqa: F401
 from app.models.push_subscription import PushSubscription  # noqa: F401
 
 
@@ -25,27 +24,6 @@ NATURA_MONTHS = (
     "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
     "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
 )
-
-
-def ensure_delivery_record_signature_columns(db: Session) -> None:
-    """Añade las firmas de acta en instalaciones existentes de forma idempotente."""
-    from sqlalchemy import text
-
-    signature_columns = {
-        "delivery_signature_data": "TEXT",
-        "delivery_signer_name": "VARCHAR(140)",
-        "technician_signature_data": "TEXT",
-        "technician_signer_name": "VARCHAR(140)",
-    }
-    if engine.name == "postgresql":
-        for column, column_type in signature_columns.items():
-            db.execute(text(f"ALTER TABLE delivery_records ADD COLUMN IF NOT EXISTS {column} {column_type}"))
-    else:
-        existing_columns = {column["name"] for column in inspect(engine).get_columns("delivery_records")}
-        for column, column_type in signature_columns.items():
-            if column not in existing_columns:
-                db.execute(text(f"ALTER TABLE delivery_records ADD COLUMN {column} {column_type}"))
-    db.commit()
 
 
 def ensure_user_phone_column(db: Session) -> None:
@@ -179,26 +157,6 @@ def seed_database(db: Session):
     except Exception as e:
         db.rollback()
         print(f"====== AVISO MIGRACIÓN (users.must_change_password): {e} ======")
-
-    # Vincula las actas al Directorio Corporativo, no a cuentas de acceso.
-    try:
-        if engine.name == "postgresql":
-            db.execute(text("ALTER TABLE delivery_records ADD COLUMN IF NOT EXISTS collaborator_id INTEGER REFERENCES collaborators(id) ON DELETE SET NULL"))
-        else:
-            existing_columns = {column["name"] for column in inspect(engine).get_columns("delivery_records")}
-            if "collaborator_id" not in existing_columns:
-                db.execute(text("ALTER TABLE delivery_records ADD COLUMN collaborator_id INTEGER REFERENCES collaborators(id) ON DELETE SET NULL"))
-        db.commit()
-    except Exception as e:
-        db.rollback()
-        print(f"====== AVISO MIGRACIÓN (delivery_records.collaborator_id): {e} ======")
-
-    # Tres firmas independientes para las actas entregadas en terreno.
-    try:
-        ensure_delivery_record_signature_columns(db)
-    except Exception as e:
-        db.rollback()
-        print(f"====== AVISO MIGRACIÓN (firmas de actas): {e} ======")
 
     # Gestión de puertos: asignación física a puesto y habilitación administrativa.
     try:
