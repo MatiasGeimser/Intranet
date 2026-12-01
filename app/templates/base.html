@@ -26,6 +26,69 @@
     <!-- Script de TailwindCSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
 
+    <!-- Selector de fechas en español: los selectores nativos usan el idioma del navegador. -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/l10n/es.min.js"></script>
+    <script>
+        // Convierte los <input type="date|datetime-local|time"> en un selector en español.
+        // El campo original sigue guardando el valor en formato ISO, así que el código existente
+        // que lee o asigna .value funciona igual.
+        (function () {
+            const FORMATS = {
+                "date": { dateFormat: "Y-m-d", altFormat: "d/m/Y", placeholder: "dd/mm/aaaa" },
+                "datetime-local": { dateFormat: "Y-m-d\\TH:i", altFormat: "d/m/Y H:i", enableTime: true, placeholder: "dd/mm/aaaa hh:mm" },
+                "time": { dateFormat: "H:i", altFormat: "H:i", enableTime: true, noCalendar: true, placeholder: "hh:mm" },
+            };
+            const valueProp = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+
+            function enhance(input) {
+                const kind = (input.getAttribute("type") || "").toLowerCase();
+                const cfg = FORMATS[kind];
+                if (!cfg || input.dataset.esPicker || !window.flatpickr) return;
+                input.dataset.esPicker = kind;
+                const initial = input.value;
+                input.type = "text";
+                const fp = flatpickr(input, {
+                    dateFormat: cfg.dateFormat, altFormat: cfg.altFormat, altInput: true,
+                    altInputClass: input.className, enableTime: !!cfg.enableTime, noCalendar: !!cfg.noCalendar,
+                    time_24hr: true, allowInput: true, disableMobile: true,
+                    locale: (flatpickr.l10ns && flatpickr.l10ns.es) || "default",
+                    defaultDate: initial || null,
+                });
+                if (fp.altInput) fp.altInput.placeholder = input.placeholder || cfg.placeholder;
+                input._esPickerInitial = initial;
+                // Si el código asigna .value directamente, el selector visible se actualiza.
+                Object.defineProperty(input, "value", {
+                    configurable: true,
+                    get() { return valueProp.get.call(this); },
+                    set(v) {
+                        valueProp.set.call(this, v);
+                        const current = fp.selectedDates[0] ? fp.formatDate(fp.selectedDates[0], cfg.dateFormat) : "";
+                        if ((v || "") !== current) fp.setDate(v || null, false);
+                    },
+                });
+            }
+
+            function scan(root) {
+                if (!root || !root.querySelectorAll) return;
+                if (root.matches && root.matches("input")) enhance(root);
+                root.querySelectorAll('input[type="date"], input[type="datetime-local"], input[type="time"]').forEach(enhance);
+            }
+
+            document.addEventListener("DOMContentLoaded", () => {
+                scan(document);
+                new MutationObserver(mutations => mutations.forEach(m => m.addedNodes.forEach(scan)))
+                    .observe(document.body, { childList: true, subtree: true });
+            });
+            // form.reset() no limpia los campos ocultos que usa el selector.
+            document.addEventListener("reset", event => {
+                setTimeout(() => event.target.querySelectorAll("[data-es-picker]").forEach(input => {
+                    if (input._flatpickr) input._flatpickr.setDate(input._esPickerInitial || null, true);
+                }), 0);
+            }, true);
+        })();
+    </script>
     <script>
         // Hora y separadores de fecha del chat (estilo WhatsApp).
         window.chatTime = iso => new Intl.DateTimeFormat('es-CL', {hour: '2-digit', minute: '2-digit', hour12: false}).format(new Date(iso));

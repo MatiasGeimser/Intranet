@@ -150,7 +150,7 @@ def update_task(
     """
     db_task = db.query(Task).filter(Task.id == task_id).first()
     if not db_task:
-        raise HTTPException(status_code=404, detail="Task not found")
+        raise HTTPException(status_code=404, detail="Tarea no encontrada.")
         
     if not can_access_task(db_task, current_user):
         raise HTTPException(status_code=403, detail="No tienes autorización para acceder o actualizar esta tarea")
@@ -295,7 +295,7 @@ def delete_task(task_id: int, db: Session = Depends(get_db), current_user: User 
     """
     db_task = db.query(Task).filter(Task.id == task_id).first()
     if not db_task:
-        raise HTTPException(status_code=404, detail="Task not found")
+        raise HTTPException(status_code=404, detail="Tarea no encontrada.")
     
     if not is_task_owner(db_task, current_user):
         raise HTTPException(status_code=403, detail="No tienes autorización para eliminar esta tarea")
@@ -358,7 +358,7 @@ def update_daily_task(task_id: int, task_in: DailyTaskConfigUpdate, db: Session 
     """
     db_task = db.query(DailyTaskConfig).filter(DailyTaskConfig.id == task_id).first()
     if not db_task:
-        raise HTTPException(status_code=404, detail="Daily Task not found")
+        raise HTTPException(status_code=404, detail="Tarea diaria no encontrada.")
         
     is_management = can_manage_daily_tasks(current_user) and db_task.created_by_id == current_user.id
     if not is_management:
@@ -380,7 +380,7 @@ def delete_daily_task(task_id: int, db: Session = Depends(get_db), current_user:
     """
     db_task = db.query(DailyTaskConfig).filter(DailyTaskConfig.id == task_id).first()
     if not db_task:
-        raise HTTPException(status_code=404, detail="Daily Task not found")
+        raise HTTPException(status_code=404, detail="Tarea diaria no encontrada.")
     
     is_management = can_manage_daily_tasks(current_user) and db_task.created_by_id == current_user.id
     if not is_management:
