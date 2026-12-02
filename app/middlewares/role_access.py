@@ -167,7 +167,7 @@ class RoleAccessMiddleware(BaseHTTPMiddleware):
             or path.startswith("/api/admin-chat")
             or (
                 path.startswith("/api/notes")
-                and method in {"GET", "POST", "DELETE"}
+                and method in {"GET", "POST", "PUT", "DELETE"}
             )
             or (path == "/api/users/list-minimal" and method == "GET")
             or (

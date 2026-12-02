@@ -70,6 +70,26 @@ def is_task_owner(task: Task, user: User) -> bool:
 def can_access_task(task: Task, user: User) -> bool:
     return is_task_owner(task, user) or is_task_assignee(task, user)
 
+
+def full_view_note_ids(db: Session, user: User):
+    """Proyectos restringidos donde el usuario ve todas las tareas (creador o persona con vista)."""
+    from app.models.note import Note, note_viewers
+
+    as_viewer = db.query(note_viewers.c.note_id).filter(note_viewers.c.user_id == user.id)
+    as_creator = db.query(Note.id).filter(
+        Note.created_by_id == user.id,
+        Note.id.in_(db.query(note_viewers.c.note_id)),
+    )
+    return as_viewer.union(as_creator)
+
+
+def can_view_task(db: Session, task: Task, user: User) -> bool:
+    if can_access_task(task, user):
+        return True
+    if task.note_id is None:
+        return False
+    return task.note_id in {row[0] for row in full_view_note_ids(db, user).all()}
+
 @router.get("/", response_model=List[TaskOut])
 def read_tasks(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     """
@@ -82,6 +102,7 @@ def read_tasks(db: Session = Depends(get_db), current_user: User = Depends(get_c
     query = query.filter(or_(
         Task.assigned_to_user_id == current_user.id,
         Task.created_by_id == current_user.id,
+        Task.note_id.in_(full_view_note_ids(db, current_user)),
     ))
     return query.order_by(Task.created_at.desc()).all()
 
@@ -249,7 +270,7 @@ def read_task_comments(task_id: int, db: Session = Depends(get_db), current_user
     task = db.query(Task).filter(Task.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Tarea no encontrada")
-    if not can_access_task(task, current_user):
+    if not can_view_task(db, task, current_user):
         raise HTTPException(status_code=403, detail="No tienes autorización para ver los avances de esta tarea")
 
     return db.query(TaskComment).options(selectinload(TaskComment.author)).filter(

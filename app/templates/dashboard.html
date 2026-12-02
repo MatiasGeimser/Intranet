@@ -54,6 +54,9 @@
                 </select>
                 <!-- Botón eliminar proyecto activo (solo Admin/Supervisor) -->
                 {% if user.role.name in ['Administrador', 'Supervisor'] and not limited_scrum_dashboard %}
+                <button id="edit-project-btn" onclick="openEditNoteModal()" class="hidden w-7 h-7 rounded-xl bg-blue-corp/10 text-blue-corp hover:bg-blue-corp hover:text-white transition-all flex items-center justify-center" title="Personas con vista a este proyecto">
+                    <i class="fa-solid fa-user-group text-[10px]"></i>
+                </button>
                 <button id="delete-project-btn" onclick="handleDeleteProject()" class="hidden w-7 h-7 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white transition-all flex items-center justify-center" title="Eliminar este proyecto y sus tareas">
                     <i class="fa-regular fa-trash-can text-xs"></i>
                 </button>
@@ -293,7 +296,7 @@
 <div id="newNoteModal" class="fixed inset-0 bg-black/50 z-50 hidden backdrop-blur-sm flex items-center justify-center opacity-0 transition-opacity duration-300">
     <div class="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl transform scale-95 transition-transform duration-300">
         <div class="flex justify-between items-center mb-4">
-            <h3 class="text-base font-bold text-black-dark">Nuevo Proyecto / Tablero</h3>
+            <h3 id="noteModalTitle" class="text-base font-bold text-black-dark">Nuevo Proyecto / Tablero</h3>
             <button onclick="closeNewNoteModal()" class="text-gray-400 hover:text-red-500 transition-colors">
                 <i class="fa-solid fa-xmark text-lg"></i>
             </button>
@@ -303,7 +306,16 @@
                 <label class="block text-[10px] font-bold text-grey-main uppercase mb-1">Nombre del Proyecto</label>
                 <input type="text" id="noteTitle" required placeholder="ej. Rediseño Web, Campaña Marketing" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-corp/50 outline-none">
             </div>
-            <button type="submit" class="w-full bg-blue-corp text-white rounded-xl py-2.5 font-bold text-xs hover:bg-[#0385B8] transition-colors shadow-lg shadow-blue-corp/30">
+            <div>
+                <div class="flex items-center justify-between mb-1">
+                    <label class="block text-[10px] font-bold text-grey-main uppercase">Personas con vista</label>
+                    <span id="noteViewerCount" class="text-[10px] font-semibold text-blue-corp">Todos</span>
+                </div>
+                <input id="noteViewerSearch" type="search" oninput="filterNoteViewers()" placeholder="Buscar persona..." class="w-full bg-gray-50 border border-gray-200 rounded-t-xl px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-blue-corp/50">
+                <div id="noteViewerList" class="max-h-44 overflow-y-auto border border-t-0 border-gray-200 rounded-b-xl bg-white divide-y divide-gray-50"></div>
+                <p class="mt-1 text-[10px] text-gray-400">Marca una o varias personas: verán el proyecto y todas sus tareas. Si no marcas a nadie, lo ven todos. Tú siempre lo ves.</p>
+            </div>
+            <button id="noteSubmitBtn" type="submit" class="w-full bg-blue-corp text-white rounded-xl py-2.5 font-bold text-xs hover:bg-[#0385B8] transition-colors shadow-lg shadow-blue-corp/30">
                 Crear Proyecto
             </button>
         </form>
@@ -922,6 +934,12 @@
 
     // Mostrar/ocultar botón de eliminar proyecto activo
     function updateDeleteProjectButtonVisibility() {
+        const editBtn = document.getElementById("edit-project-btn");
+        if (editBtn) {
+            const note = notesList.find(n => String(n.id) === String(activeProjectId));
+            const canEdit = note && (String(note.created_by_id) === String(currentUserId) || userRole === "Administrador");
+            editBtn.classList.toggle("hidden", !canEdit);
+        }
         const deleteBtn = document.getElementById("delete-project-btn");
         if (!deleteBtn) return;
         
@@ -1493,7 +1511,57 @@
     // ============================================================
     // GESTIÓN DE PROYECTOS / NOTAS
     // ============================================================
+    // ----- Personas con vista a un proyecto -----
+    let editingNoteId = null;
+
+    function renderNoteViewerList(selectedIds = []) {
+        const selected = new Set(selectedIds.map(String));
+        const people = usersList
+            .filter(u => !isNaturaCollaborator(u) && String(u.id) !== String(currentUserId))
+            .sort((a, b) => (a.full_name || "").localeCompare(b.full_name || "", "es"));
+        document.getElementById("noteViewerSearch").value = "";
+        document.getElementById("noteViewerList").innerHTML = people.map(u => `
+            <label data-viewer-row data-name="${escapeTaskHtml((u.full_name || "").toLowerCase())}" class="flex items-center gap-2 px-3 py-1.5 text-xs text-gray-700 hover:bg-blue-corp/5 cursor-pointer">
+                <input type="checkbox" name="noteViewers" value="${u.id}" ${selected.has(String(u.id)) ? "checked" : ""} onchange="updateNoteViewerCount()" class="rounded border-gray-300 text-blue-corp focus:ring-blue-corp/40">
+                <span class="truncate">${escapeTaskHtml(u.full_name)}</span>
+                <span class="ml-auto text-[10px] text-gray-400">${escapeTaskHtml(u.role?.name || "Usuario")}</span>
+            </label>`).join("") || '<p class="px-3 py-4 text-center text-[11px] text-gray-400">No hay personas disponibles.</p>';
+        updateNoteViewerCount();
+    }
+
+    function selectedNoteViewers() {
+        return [...document.querySelectorAll('input[name="noteViewers"]:checked')].map(input => parseInt(input.value));
+    }
+
+    function updateNoteViewerCount() {
+        const count = selectedNoteViewers().length;
+        document.getElementById("noteViewerCount").textContent = count ? `${count} seleccionada${count === 1 ? "" : "s"}` : "Todos";
+    }
+
+    function filterNoteViewers() {
+        const term = document.getElementById("noteViewerSearch").value.trim().toLowerCase();
+        document.querySelectorAll("#noteViewerList [data-viewer-row]").forEach(row => {
+            row.classList.toggle("hidden", Boolean(term) && !row.dataset.name.includes(term));
+        });
+    }
+
+    function openEditNoteModal() {
+        const note = notesList.find(n => String(n.id) === String(activeProjectId));
+        if (!note) return;
+        openNewNoteModal();
+        editingNoteId = note.id;
+        document.getElementById('noteModalTitle').textContent = 'Editar Proyecto';
+        document.getElementById('noteSubmitBtn').textContent = 'Guardar Cambios';
+        document.getElementById('noteTitle').value = note.title;
+        renderNoteViewerList(note.viewer_ids || []);
+    }
+
     function openNewNoteModal() {
+        editingNoteId = null;
+        document.getElementById('noteModalTitle').textContent = 'Nuevo Proyecto / Tablero';
+        document.getElementById('noteSubmitBtn').textContent = 'Crear Proyecto';
+        document.getElementById('newNoteForm').reset();
+        renderNoteViewerList([]);
         const modal = document.getElementById('newNoteModal');
         const content = modal.querySelector('.transform');
         modal.classList.remove('hidden');
@@ -1523,15 +1591,17 @@
     async function handleNewNoteSubmit(e) {
         e.preventDefault();
         const title = document.getElementById('noteTitle').value;
+        const viewer_ids = selectedNoteViewers();
+        const editing = editingNoteId;
         try {
-            const response = await fetchAPI("/api/notes", {
-                method: "POST",
-                body: { title }
+            const response = await fetchAPI(editing ? `/api/notes/${editing}` : "/api/notes", {
+                method: editing ? "PUT" : "POST",
+                body: { title, viewer_ids }
             });
             if (response && response.ok) {
                 const note = await response.json();
                 closeNewNoteModal();
-                showToast("Proyecto / Tablero creado correctamente.", "success");
+                showToast(editing ? "Proyecto actualizado." : "Proyecto / Tablero creado correctamente.", "success");
                 
                 // Recargar proyectos y seleccionar el recién creado
                 await loadProjectsAndTasks();
