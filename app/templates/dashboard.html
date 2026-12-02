@@ -564,6 +564,7 @@
 <script>
     // Variables globales para la gestión del tablero
     const currentUserId = {{ user.id }};
+    const IS_ADMIN_USER = {{ (user.role.name == 'Administrador')|tojson }};
     const CAN_ASSIGN_DAILY_TO_OTHERS = {{ (user.role.name in ['Administrador', 'Supervisor'])|tojson }};
     const userRole = "{{ user.role.name }}";
     const isLimitedScrumDashboard = {{ is_limited_scrum_dashboard|default(false)|tojson }};
@@ -2026,9 +2027,10 @@
                         <button onclick="toggleDailyTaskActive(${task.id}, ${!task.is_active})" class="text-[10px] px-2 py-1 rounded-lg ${task.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-500'}">
                             ${task.is_active ? 'Activa' : 'Inactiva'}
                         </button>
-                        <button onclick="deleteDailyTask(${task.id})" class="text-red-400 hover:text-red-600 transition-colors">
+                        ${(IS_ADMIN_USER || String(task.created_by_id) === String(currentUserId)) ? `
+                        <button onclick="deleteDailyTask(${task.id})" class="text-red-400 hover:text-red-600 transition-colors" title="Eliminar rutina">
                             <i class="fa-regular fa-trash-can"></i>
-                        </button>
+                        </button>` : ''}
                     </div>
                 </div>
                 <div id="history-config-${task.id}" class="hidden mt-2"></div>
@@ -2071,6 +2073,9 @@
             });
             if (response && response.ok) {
                 loadDailyTasks();
+            } else {
+                const data = response ? await response.json().catch(() => ({})) : {};
+                showToast(data.detail || "No fue posible actualizar la rutina.", "error");
             }
         } catch (e) {
             console.error(e);
@@ -2085,7 +2090,11 @@
             });
             if (response && response.ok) {
                 loadDailyTasks();
+                loadDailyInstances();
                 showToast("Rutina eliminada.", "success");
+            } else {
+                const data = response ? await response.json().catch(() => ({})) : {};
+                showToast(data.detail || "No fue posible eliminar la rutina.", "error");
             }
         } catch (e) {
             console.error(e);

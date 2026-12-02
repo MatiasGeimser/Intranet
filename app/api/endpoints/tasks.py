@@ -22,6 +22,11 @@ ASSIGNABLE_TASK_ROLES = {
 }
 
 
+def can_manage_daily_config(config: DailyTaskConfig, user: User) -> bool:
+    """Quien creó la rutina o cualquier Administrador puede editarla o eliminarla."""
+    return config.created_by_id == user.id or user.role.name == "Administrador"
+
+
 def validate_schedule_time(value: str) -> None:
     try:
         hour, minute = map(int, (value or "").split(":"))
@@ -372,7 +377,7 @@ def update_daily_task(task_id: int, task_in: DailyTaskConfigUpdate, db: Session 
     if not db_task:
         raise HTTPException(status_code=404, detail="Tarea diaria no encontrada.")
         
-    if db_task.created_by_id != current_user.id:
+    if not can_manage_daily_config(db_task, current_user):
         raise HTTPException(status_code=403, detail="No tienes autorización para actualizar esta tarea")
         
     update_data = task_in.dict(exclude_unset=True)
@@ -397,7 +402,7 @@ def delete_daily_task(task_id: int, db: Session = Depends(get_db), current_user:
     if not db_task:
         raise HTTPException(status_code=404, detail="Tarea diaria no encontrada.")
     
-    if db_task.created_by_id != current_user.id:
+    if not can_manage_daily_config(db_task, current_user):
         raise HTTPException(status_code=403, detail="No tienes autorización para eliminar esta tarea")
         
     db.delete(db_task)
