@@ -1140,13 +1140,35 @@
         return `${date.getFullYear()}-${month}-${day}`;
     }
 
-    function getTaskAssigneeOptions(selectedUserId) {
+    function getTaskDetailAssigneeRows(selectedUserId) {
         const allowedRoles = ["Administrador", "Supervisor", "Usuario", "Practicante"];
-
         return usersList
             .filter(user => !isNaturaCollaborator(user) && allowedRoles.includes(user.role?.name || "Usuario"))
-            .map(user => `<option value="${user.id}" ${String(user.id) === String(selectedUserId) ? "selected" : ""}>${escapeTaskHtml(user.full_name)} (${escapeTaskHtml(user.role?.name || "Usuario")})</option>`)
-            .join("");
+            .sort((a, b) => (String(a.id) === String(selectedUserId) ? -1 : String(b.id) === String(selectedUserId) ? 1 : (a.full_name || "").localeCompare(b.full_name || "", "es")))
+            .map(user => `
+                <label data-detail-assignee-row data-name="${escapeTaskHtml((user.full_name || "").toLowerCase())}" class="flex items-center gap-2 px-3 py-1.5 text-xs text-gray-700 hover:bg-blue-corp/5 cursor-pointer">
+                    <input type="checkbox" name="taskDetailAssignees" value="${user.id}" ${String(user.id) === String(selectedUserId) ? "checked" : ""} onchange="updateTaskDetailAssigneeCount()" class="rounded border-gray-300 text-blue-corp focus:ring-blue-corp/40">
+                    <span class="truncate">${escapeTaskHtml((user.full_name || "").toUpperCase())}</span>
+                    <span class="ml-auto text-[10px] text-gray-400">${escapeTaskHtml(user.role?.name || "Usuario")}</span>
+                </label>`).join("");
+    }
+
+    function selectedTaskDetailAssignees() {
+        return [...document.querySelectorAll('input[name="taskDetailAssignees"]:checked')].map(input => Number(input.value));
+    }
+
+    function updateTaskDetailAssigneeCount() {
+        const label = document.getElementById("taskDetailAssigneeCount");
+        if (!label) return;
+        const count = selectedTaskDetailAssignees().length;
+        label.textContent = `${count} seleccionada${count === 1 ? "" : "s"}`;
+    }
+
+    function filterTaskDetailAssignees() {
+        const term = document.getElementById("taskDetailAssigneeSearch").value.trim().toLowerCase();
+        document.querySelectorAll("#taskDetailAssigneeList [data-detail-assignee-row]").forEach(row => {
+            row.classList.toggle("hidden", Boolean(term) && !row.dataset.name.includes(term));
+        });
     }
 
     async function loadTaskComments(taskId) {
@@ -1179,15 +1201,15 @@
         const payload = {
             title: document.getElementById("taskDetailTitleInput").value.trim(),
             description: document.getElementById("taskDetailDescriptionInput").value.trim() || null,
-            assigned_to_user_id: Number(document.getElementById("taskDetailAssignee").value),
+            assigned_to_user_ids: selectedTaskDetailAssignees(),
             due_date: document.getElementById("taskDetailDueDate").value
                 ? new Date(`${document.getElementById("taskDetailDueDate").value}T12:00:00`).toISOString()
                 : null,
             status: document.getElementById("taskDetailStatus").value
         };
 
-        if (!payload.title || !payload.assigned_to_user_id) {
-            showToast("Indica un título y un encargado válido.", "error");
+        if (!payload.title || !payload.assigned_to_user_ids.length) {
+            showToast("Indica un título y al menos un encargado.", "error");
             return;
         }
 
@@ -1201,11 +1223,14 @@
                 throw new Error(data?.detail || "No fue posible guardar la tarea.");
             }
             const updatedTask = await response.json();
+            const added = Number(response.headers.get("X-Tasks-Created") || 0);
             const index = tasksList.findIndex(task => String(task.id) === String(updatedTask.id));
             if (index !== -1) tasksList[index] = updatedTask;
-            renderScrumBoard();
+            if (added) await loadProjectsAndTasks(); else renderScrumBoard();
             openTaskDetails(updatedTask.id);
-            showToast("Tarea actualizada correctamente.", "success");
+            showToast(added
+                ? `Tarea actualizada y asignada a ${added} persona${added === 1 ? "" : "s"} más (cada una con su copia).`
+                : "Tarea actualizada correctamente.", "success");
         } catch (error) {
             console.error("Error actualizando tarea:", error);
             showToast(error.message || "No fue posible guardar la tarea.", "error");
@@ -1340,15 +1365,18 @@
                     <label class="block text-[10px] font-bold text-grey-main uppercase mb-1">Solicitud</label>
                     <textarea id="taskDetailDescriptionInput" rows="3" class="w-full resize-y rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-blue-corp/30">${escapeTaskHtml(task.description || "")}</textarea>
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-[10px] font-bold text-grey-main uppercase mb-1">Encargado</label>
-                        <select id="taskDetailAssignee" required class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-blue-corp/30">${getTaskAssigneeOptions(task.assigned_to_user_id)}</select>
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block text-[10px] font-bold text-grey-main uppercase">Encargados</label>
+                        <span id="taskDetailAssigneeCount" class="text-[10px] font-semibold text-blue-corp">1 seleccionada</span>
                     </div>
-                    <div>
-                        <label class="block text-[10px] font-bold text-grey-main uppercase mb-1">Vencimiento</label>
-                        <input id="taskDetailDueDate" type="date" value="${taskDateForInput(task.due_date)}" class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-blue-corp/30">
-                    </div>
+                    <input id="taskDetailAssigneeSearch" type="search" oninput="filterTaskDetailAssignees()" placeholder="Buscar persona..." class="w-full rounded-t-lg border border-gray-200 bg-white px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-blue-corp/30">
+                    <div id="taskDetailAssigneeList" class="max-h-40 overflow-y-auto rounded-b-lg border border-t-0 border-gray-200 bg-white divide-y divide-gray-50">${getTaskDetailAssigneeRows(task.assigned_to_user_id)}</div>
+                    <p class="mt-1 text-[10px] text-gray-400">Marca varias personas para asignarla a más de una: cada persona nueva recibe su propia copia.</p>
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-grey-main uppercase mb-1">Vencimiento</label>
+                    <input id="taskDetailDueDate" type="date" value="${taskDateForInput(task.due_date)}" class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-blue-corp/30">
                 </div>
                 <div>
                     <label class="block text-[10px] font-bold text-grey-main uppercase mb-1">Estado</label>

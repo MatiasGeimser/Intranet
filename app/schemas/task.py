@@ -20,6 +20,8 @@ class TaskUpdate(BaseModel):
     description: Optional[str] = None
     status: Optional[str] = Field(None, max_length=50)
     assigned_to_user_id: Optional[int] = None
+    # Al editar: una o varias personas. Quien no tenga la tarea recibe su propia copia.
+    assigned_to_user_ids: Optional[List[int]] = Field(default=None, max_length=50)
     assigned_to_role_id: Optional[int] = None
     due_date: Optional[datetime] = None
     note_id: Optional[int] = None

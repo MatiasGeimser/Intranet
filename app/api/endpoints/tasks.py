@@ -174,6 +174,7 @@ def update_task(
     task_id: int,
     task_in: TaskUpdate,
     background_tasks: BackgroundTasks,
+    response: Response,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -191,12 +192,28 @@ def update_task(
     old_status = db_task.status
     can_manage_before_update = is_task_owner(db_task, current_user)
     update_data = task_in.dict(exclude_unset=True)
+    extra_assignees = []
 
     if not can_manage_before_update:
         allowed_fields = {"status"}
         update_data = {k: v for k, v in update_data.items() if k in allowed_fields}
     elif update_data.get("assigned_to_role_id") is not None:
         raise HTTPException(status_code=400, detail="Las tareas Scrum deben asignarse a una persona específica.")
+    elif update_data.get("assigned_to_user_ids") is not None:
+        assignee_ids = list(dict.fromkeys(update_data.pop("assigned_to_user_ids")))
+        update_data.pop("assigned_to_user_id", None)
+        if not assignee_ids:
+            raise HTTPException(status_code=400, detail="Selecciona al menos un encargado para la tarea.")
+        assignees = db.query(User).filter(User.id.in_(assignee_ids), User.is_active.is_(True)).all()
+        if len(assignees) != len(assignee_ids):
+            raise HTTPException(status_code=400, detail="Selecciona solo usuarios activos para asignar la tarea.")
+        for assignee in assignees:
+            validate_task_assignee(current_user, assignee)
+        assignees_by_id = {assignee.id: assignee for assignee in assignees}
+        # La tarea original se queda con su encargado si sigue marcado; si no, pasa al primero.
+        keep_id = old_assignee_id if old_assignee_id in assignees_by_id else assignee_ids[0]
+        update_data["assigned_to_user_id"] = keep_id
+        extra_assignees = [assignees_by_id[i] for i in assignee_ids if i != keep_id]
     elif "assigned_to_user_id" in update_data:
         assignee_id = update_data["assigned_to_user_id"]
         assignee = db.query(User).filter(User.id == assignee_id, User.is_active.is_(True)).first() if assignee_id else None
@@ -204,19 +221,49 @@ def update_task(
             raise HTTPException(status_code=400, detail="Selecciona un usuario activo para asignar la tarea.")
         validate_task_assignee(current_user, assignee)
 
-    for field, value in update_data.items():
-        setattr(db_task, field, value)
-        
     if "status" in update_data:
         if update_data["status"] in ["done", "completed"]:
             db_task.completed_at = datetime.now()
         else:
             db_task.completed_at = None
             
+    update_data.pop("assigned_to_user_ids", None)
+    for field, value in update_data.items():
+        setattr(db_task, field, value)
+
+    # Cada persona agregada recibe su propia copia, igual que al crear la tarea.
+    copies = [
+        Task(
+            title=db_task.title,
+            description=db_task.description,
+            status="todo",
+            due_date=db_task.due_date,
+            note_id=db_task.note_id,
+            assigned_to_user_id=assignee.id,
+            created_by_id=db_task.created_by_id,
+        )
+        for assignee in extra_assignees
+    ]
     db.add(db_task)
+    db.add_all(copies)
     db.commit()
     db.refresh(db_task)
-    
+    response.headers["X-Tasks-Created"] = str(len(copies))
+
+    if copies:
+        from app.models.note import Note
+        from app.services.email_service import EmailService
+        note = db.query(Note).filter(Note.id == db_task.note_id).first() if db_task.note_id else None
+        for assignee in extra_assignees:
+            background_tasks.add_task(
+                EmailService.send_task_assigned_email,
+                recipient_email=assignee.email,
+                recipient_name=assignee.full_name,
+                task_title=db_task.title,
+                assigner_name=current_user.full_name,
+                note_title=note.title if note else "General"
+            )
+
     # Notificar solo si el creador reasignó una tarea propia a otra persona.
     if can_manage_before_update and db_task.assigned_to_user_id != old_assignee_id:
         recipient = db.query(User).filter(User.id == db_task.assigned_to_user_id).first()
