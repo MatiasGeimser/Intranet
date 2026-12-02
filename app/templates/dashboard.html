@@ -36,20 +36,20 @@
 <div class="glass-card p-6 rounded-3xl shadow-sm flex flex-col min-h-[600px] w-full">
     
     <!-- Encabezado del Tablero Scrum -->
-    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between border-b border-gray-100 pb-4 mb-4 gap-4">
-        <div class="lg:max-w-[290px] lg:shrink-0">
-            <h4 class="text-sm font-bold text-black-dark flex items-center space-x-2">
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between border-b border-gray-100 pb-4 mb-4 gap-3">
+        <div class="min-w-0 lg:flex-1">
+            <h4 class="text-sm font-bold text-black-dark flex items-center space-x-2 min-w-0 leading-snug">
                 <i class="fa-solid fa-square-poll-horizontal text-blue-corp text-lg"></i>
-                <span class="whitespace-nowrap">Tablero de Tareas Ágiles (Scrum Board)</span>
+                <span>Tablero de Tareas Ágiles (Scrum Board)</span>
             </h4>
             <p class="text-[10px] text-grey-main">Gestiona las tareas asignadas internamente y el progreso en tiempo real</p>
         </div>
         
-        <div class="flex flex-wrap items-center gap-3 lg:flex-1 lg:justify-end min-w-0">
+        <div class="flex flex-wrap items-center gap-2 lg:justify-end lg:shrink-0 lg:max-w-[80%]">
             <!-- Filtro de Proyecto (Notas) -->
             <div class="flex items-center space-x-1.5">
                 <span class="text-[10px] font-bold text-grey-main uppercase tracking-wider whitespace-nowrap">Proyecto:</span>
-                <select id="project-board-filter" onchange="filterBoardByProject()" class="text-xs bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 outline-none font-medium focus:ring-1 focus:ring-blue-corp/30 max-w-[170px] truncate">
+                <select id="project-board-filter" onchange="filterBoardByProject()" class="text-xs bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 outline-none font-medium focus:ring-1 focus:ring-blue-corp/30 max-w-[165px] truncate">
                     <option value="all">Todos los proyectos</option>
                 </select>
                 <!-- Botón eliminar proyecto activo (solo Admin/Supervisor) -->
@@ -64,7 +64,7 @@
             {% if user.role.name == 'Administrador' or (user.area and 'administra' in user.area.name|lower) %}
             <div class="flex items-center space-x-1.5">
                 <span class="text-[10px] font-bold text-grey-main uppercase tracking-wider whitespace-nowrap">Encargado:</span>
-                <select id="assignee-board-filter" onchange="filterBoardByAssignee()" class="text-xs bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 outline-none font-medium focus:ring-1 focus:ring-blue-corp/30 max-w-[170px] truncate">
+                <select id="assignee-board-filter" onchange="filterBoardByAssignee()" class="text-xs bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 outline-none font-medium focus:ring-1 focus:ring-blue-corp/30 max-w-[165px] truncate">
                     <option value="all">Todos los encargados</option>
                     <option value="unassigned">Sin asignar</option>
                 </select>
