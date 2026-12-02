@@ -1068,6 +1068,76 @@
     </script>
     {% endif %}
 
+    {% if user and user.role and not is_natura_user and not is_it_assets_only_user %}
+    <!-- Tareas diarias pendientes: se muestran al entrar a la intranet (una vez por día y sesión). -->
+    <div id="daily-entry-modal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-black/40 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="daily-entry-title">
+        <div class="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+            <div class="mb-4 flex items-start justify-between gap-3">
+                <div>
+                    <h3 id="daily-entry-title" class="flex items-center gap-2 text-base font-bold text-[#262523]">
+                        <i class="fa-solid fa-clock-rotate-left text-purple-500"></i> Tus tareas diarias de hoy
+                    </h3>
+                    <p class="mt-0.5 text-[11px] text-gray-500">Marca cada rutina cuando la completes.</p>
+                </div>
+                <button type="button" data-daily-entry-close class="text-gray-400 transition-colors hover:text-red-500" aria-label="Cerrar">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <div id="daily-entry-list" class="max-h-[50vh] space-y-2 overflow-y-auto pr-1"></div>
+            <div class="mt-5 flex justify-end">
+                <button type="button" data-daily-entry-close class="rounded-xl bg-purple-500 px-5 py-2 text-xs font-bold text-white shadow-lg shadow-purple-500/30 transition-colors hover:bg-purple-600">Entendido</button>
+            </div>
+        </div>
+    </div>
+    <script>
+    (function () {
+        const modal = document.getElementById("daily-entry-modal");
+        const list = document.getElementById("daily-entry-list");
+        const today = new Date();
+        const key = `daily-entry-shown-{{ user.id }}-${today.getFullYear()}-${today.getMonth() + 1}-${today.getDate()}`;
+        const esc = v => String(v || "").replace(/[&<>'"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;"}[c]));
+        const close = () => { modal.classList.add("hidden"); modal.classList.remove("flex"); };
+        modal.querySelectorAll("[data-daily-entry-close]").forEach(b => b.addEventListener("click", close));
+        modal.addEventListener("click", e => { if (e.target === modal) close(); });
+        document.addEventListener("keydown", e => { if (e.key === "Escape" && !modal.classList.contains("hidden")) close(); });
+
+        function render(tasks) {
+            list.innerHTML = tasks.map(t => `
+                <div class="flex items-start gap-3 rounded-2xl border border-gray-100 p-3" data-daily-entry-item="${t.id}">
+                    <button type="button" data-daily-entry-done="${t.id}" class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 border-purple-200 text-transparent transition-colors hover:border-purple-500 hover:text-purple-500" title="Marcar como completada" aria-label="Marcar ${esc(t.title)} como completada">
+                        <i class="fa-solid fa-check text-[10px]"></i>
+                    </button>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-xs font-bold text-[#262523] break-words">${esc(t.title)}</p>
+                        ${t.description ? `<p class="mt-0.5 text-[10px] text-gray-500 break-words">${esc(t.description)}</p>` : ""}
+                    </div>
+                </div>`).join("");
+            list.querySelectorAll("[data-daily-entry-done]").forEach(btn => btn.addEventListener("click", async () => {
+                btn.disabled = true;
+                const res = await fetchAPI(`/api/tasks/${btn.dataset.dailyEntryDone}`, { method: "PUT", body: { status: "done" } }).catch(() => null);
+                if (!res || !res.ok) { btn.disabled = false; showToast("No fue posible completar la rutina.", "error"); return; }
+                btn.closest("[data-daily-entry-item]").remove();
+                if (typeof loadDailyInstances === "function") loadDailyInstances();
+                if (!list.children.length) { close(); showToast("¡Completaste todas tus rutinas de hoy!", "success"); }
+            }));
+        }
+
+        async function showPending() {
+            try { if (sessionStorage.getItem(key)) return; } catch (e) {}
+            const res = await fetchAPI("/api/tasks/daily/instances").catch(() => null);
+            if (!res || !res.ok) return;
+            const pending = (await res.json()).filter(t => t.status !== "done" && t.status !== "completed");
+            if (!pending.length) return;
+            try { sessionStorage.setItem(key, "1"); } catch (e) {}
+            render(pending);
+            modal.classList.remove("hidden");
+            modal.classList.add("flex");
+        }
+        document.addEventListener("DOMContentLoaded", showPending);
+    })();
+    </script>
+    {% endif %}
+
     {% block extra_js %}{% endblock %}
 </body>
 
