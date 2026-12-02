@@ -84,7 +84,7 @@
                     <span class="whitespace-nowrap">Nueva Tarea</span>
                 </button>
                 {% endif %}
-                {% if can_manage_projects_and_daily_tasks|default(false) %}
+                {% if not limited_scrum_dashboard %}
                 <button onclick="openDailyTasksModal()" class="px-3 py-1.5 rounded-xl bg-purple-500/10 text-purple-600 hover:bg-purple-500 hover:text-white transition-all flex items-center space-x-1 text-xs font-semibold">
                     <i class="fa-solid fa-clock-rotate-left text-[10px]"></i>
                     <span class="whitespace-nowrap">Tareas Diarias</span>
@@ -262,7 +262,7 @@
                 </h4>
                 <p class="text-[10px] text-grey-main">Rutinas que debes cumplir hoy</p>
             </div>
-            {% if can_manage_projects_and_daily_tasks|default(false) %}
+            {% if not limited_scrum_dashboard %}
             <button onclick="openDailyTasksModal()" class="text-[10px] text-purple-600 font-bold hover:underline uppercase">Configurar</button>
             {% endif %}
         </div>
@@ -427,7 +427,7 @@
 </div>
 
 <!-- Modal Tareas Diarias (Solo Admin/Supervisor) -->
-{% if user.role.name in ['Administrador', 'Supervisor'] and not limited_scrum_dashboard %}
+{% if not limited_scrum_dashboard %}
 <div id="dailyTasksModal" class="fixed inset-0 bg-black/50 z-50 hidden backdrop-blur-sm flex items-center justify-center opacity-0 transition-opacity duration-300">
     <div class="bg-white rounded-3xl p-6 w-full max-w-2xl shadow-2xl transform scale-95 transition-transform duration-300 max-h-[90vh] overflow-hidden flex flex-col">
         <div class="flex justify-between items-center mb-4">
@@ -564,6 +564,7 @@
 <script>
     // Variables globales para la gestión del tablero
     const currentUserId = {{ user.id }};
+    const CAN_ASSIGN_DAILY_TO_OTHERS = {{ (user.role.name in ['Administrador', 'Supervisor'])|tojson }};
     const userRole = "{{ user.role.name }}";
     const isLimitedScrumDashboard = {{ is_limited_scrum_dashboard|default(false)|tojson }};
     let activeProjectId = "all"; // ID del filtro activo o "all"
@@ -1949,7 +1950,14 @@
         // Cargar usuarios en el select
         const assigneeSelect = document.getElementById('dailyTaskAssignee');
         if (assigneeSelect && assigneeSelect.options.length <= 1) {
-            appendGroupedAssignees(assigneeSelect, usersList.filter(u => !isNaturaCollaborator(u)));
+            if (CAN_ASSIGN_DAILY_TO_OTHERS && typeof appendGroupedAssignees === "function") {
+                appendGroupedAssignees(assigneeSelect, usersList.filter(u => !isNaturaCollaborator(u)));
+            } else {
+                // Usuarios y Practicantes crean rutinas solo para sí mismos.
+                const me = usersList.find(u => String(u.id) === String(currentUserId));
+                assigneeSelect.insertAdjacentHTML("beforeend", `<option value="${currentUserId}">${escapeHtml(me ? me.full_name : "Yo")}</option>`);
+                assigneeSelect.value = String(currentUserId);
+            }
         }
         
         loadDailyTasks();

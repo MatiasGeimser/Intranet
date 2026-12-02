@@ -163,6 +163,7 @@ class RoleAccessMiddleware(BaseHTTPMiddleware):
         is_task_comment = path.startswith("/api/tasks/") and path.endswith("/comments")
         return (
             path in {"/", "/dashboard", "/admin-chat"}
+            or path.startswith("/api/tasks/daily")
             or path.startswith("/api/admin-chat")
             or (
                 path.startswith("/api/notes")
@@ -208,6 +209,9 @@ class RoleAccessMiddleware(BaseHTTPMiddleware):
         if path == "/calendar" or (path.startswith("/api/events") and method == "GET"):
             return True
         if path.startswith("/api/notes") and method == "GET":
+            return True
+        # Tareas diarias: cualquiera puede crear y administrar sus propias rutinas.
+        if path.startswith("/api/tasks/daily"):
             return True
         if path.startswith("/api/tasks") and (
             method in {"GET", "PUT"}

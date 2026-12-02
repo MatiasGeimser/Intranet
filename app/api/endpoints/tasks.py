@@ -20,21 +20,27 @@ ASSIGNABLE_TASK_ROLES = {
     "Administrador": {"Administrador", "Supervisor", "Usuario", "Practicante"},
     "Supervisor": {"Administrador", "Supervisor", "Usuario", "Practicante"},
 }
-SCRUM_MANAGEMENT_SUPERVISOR_AREAS = {"Administración", "Administracion", "Ventas"}
 
 
-def can_manage_daily_tasks(user: User) -> bool:
-    return bool(
-        user.role
-        and (
-            user.role.name == "Administrador"
-            or (
-                user.role.name == "Supervisor"
-                and user.area
-                and user.area.name in SCRUM_MANAGEMENT_SUPERVISOR_AREAS
-            )
-        )
-    )
+def validate_schedule_time(value: str) -> None:
+    try:
+        hour, minute = map(int, (value or "").split(":"))
+        if not (0 <= hour <= 23 and 0 <= minute <= 59):
+            raise ValueError
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Indica una hora válida (HH:MM).")
+
+
+def validate_daily_task_assignee(db: Session, creator: User, assignee_id: int) -> None:
+    """Cualquiera crea rutinas para sí mismo; Administrador y Supervisor también para otros."""
+    if assignee_id == creator.id:
+        return
+    assignee = db.query(User).filter(User.id == assignee_id, User.is_active.is_(True)).first()
+    if not assignee:
+        raise HTTPException(status_code=400, detail="Encargado no válido.")
+    if creator.role.name not in ASSIGNABLE_TASK_ROLES:
+        raise HTTPException(status_code=403, detail="Solo puedes crear tareas diarias para ti.")
+    validate_task_assignee(creator, assignee)
 def validate_task_assignee(creator: User, assignee: User) -> None:
     allowed_roles = ASSIGNABLE_TASK_ROLES.get(creator.role.name)
     if not allowed_roles:
@@ -307,10 +313,19 @@ def delete_task(task_id: int, db: Session = Depends(get_db), current_user: User 
 # --- DAILY TASKS ROUTES ---
 
 @router.get("/daily/instances", response_model=List[TaskOut])
-def read_daily_task_instances(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def read_daily_task_instances(
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """
     Retrieve generated daily tasks (instances) assigned to the current user.
     """
+    # Sin proceso en segundo plano en Vercel: las rutinas del día se generan al consultarlas.
+    from app.services.daily_tasks import generate_due_daily_tasks, send_daily_task_emails
+    notifications = generate_due_daily_tasks(db)
+    if notifications:
+        background_tasks.add_task(send_daily_task_emails, notifications)
     return db.query(Task).options(
         selectinload(Task.creator),
         selectinload(Task.assigned_user),
@@ -334,13 +349,10 @@ def read_daily_tasks(db: Session = Depends(get_db), current_user: User = Depends
 @router.post("/daily", response_model=DailyTaskConfigOut, status_code=status.HTTP_201_CREATED)
 def create_daily_task(task_in: DailyTaskConfigCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     """
-    Create a new daily task config. Restricted to Admins and Supervisors.
+    Create a new daily task config for oneself, or for others (Admins and Supervisors).
     """
-    if not can_manage_daily_tasks(current_user):
-        raise HTTPException(
-            status_code=403,
-            detail="No tienes permiso para crear tareas diarias."
-        )
+    validate_schedule_time(task_in.schedule_time)
+    validate_daily_task_assignee(db, current_user, task_in.assigned_to_user_id)
 
     db_task = DailyTaskConfig(
         **task_in.dict(),
@@ -360,11 +372,14 @@ def update_daily_task(task_id: int, task_in: DailyTaskConfigUpdate, db: Session 
     if not db_task:
         raise HTTPException(status_code=404, detail="Tarea diaria no encontrada.")
         
-    is_management = can_manage_daily_tasks(current_user) and db_task.created_by_id == current_user.id
-    if not is_management:
+    if db_task.created_by_id != current_user.id:
         raise HTTPException(status_code=403, detail="No tienes autorización para actualizar esta tarea")
         
     update_data = task_in.dict(exclude_unset=True)
+    if "schedule_time" in update_data:
+        validate_schedule_time(update_data["schedule_time"])
+    if update_data.get("assigned_to_user_id") is not None:
+        validate_daily_task_assignee(db, current_user, update_data["assigned_to_user_id"])
     for field, value in update_data.items():
         setattr(db_task, field, value)
         
@@ -382,8 +397,7 @@ def delete_daily_task(task_id: int, db: Session = Depends(get_db), current_user:
     if not db_task:
         raise HTTPException(status_code=404, detail="Tarea diaria no encontrada.")
     
-    is_management = can_manage_daily_tasks(current_user) and db_task.created_by_id == current_user.id
-    if not is_management:
+    if db_task.created_by_id != current_user.id:
         raise HTTPException(status_code=403, detail="No tienes autorización para eliminar esta tarea")
         
     db.delete(db_task)

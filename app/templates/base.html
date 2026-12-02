@@ -56,7 +56,13 @@
                     locale: (flatpickr.l10ns && flatpickr.l10ns.es) || "default",
                     defaultDate: initial || null,
                 });
-                if (fp.altInput) fp.altInput.placeholder = input.placeholder || cfg.placeholder;
+                if (fp.altInput) {
+                    fp.altInput.placeholder = input.placeholder || cfg.placeholder;
+                    // Lo que se escribe a mano cuenta apenas está completo (p. ej. "09:30"),
+                    // sin esperar a que el usuario salga del campo.
+                    fp.altInput.addEventListener("input", () => syncTyped(fp, cfg));
+                }
+                input._esPickerCfg = cfg;
                 input._esPickerInitial = initial;
                 // Si el código asigna .value directamente, el selector visible se actualiza.
                 Object.defineProperty(input, "value", {
@@ -70,6 +76,13 @@
                 });
             }
 
+            function syncTyped(fp, cfg) {
+                const text = (fp.altInput.value || "").trim();
+                if (!text) { if (fp.selectedDates.length) fp.clear(false); return; }
+                const parsed = fp.parseDate(text, cfg.altFormat);
+                if (parsed && fp.formatDate(parsed, cfg.altFormat) === text) fp.setDate(parsed, false);
+            }
+
             function scan(root) {
                 if (!root || !root.querySelectorAll) return;
                 if (root.matches && root.matches("input")) enhance(root);
@@ -81,6 +94,12 @@
                 new MutationObserver(mutations => mutations.forEach(m => m.addedNodes.forEach(scan)))
                     .observe(document.body, { childList: true, subtree: true });
             });
+            // Antes de enviar un formulario, toma también lo escrito a mano en el selector.
+            document.addEventListener("submit", event => {
+                event.target.querySelectorAll("[data-es-picker]").forEach(input => {
+                    if (input._flatpickr && input._esPickerCfg) syncTyped(input._flatpickr, input._esPickerCfg);
+                });
+            }, true);
             // form.reset() no limpia los campos ocultos que usa el selector.
             document.addEventListener("reset", event => {
                 setTimeout(() => event.target.querySelectorAll("[data-es-picker]").forEach(input => {
