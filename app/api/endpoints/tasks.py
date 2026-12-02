@@ -404,7 +404,13 @@ def delete_daily_task(task_id: int, db: Session = Depends(get_db), current_user:
     
     if not can_manage_daily_config(db_task, current_user):
         raise HTTPException(status_code=403, detail="No tienes autorización para eliminar esta tarea")
-        
+
+    # Las tareas generadas por la rutina se eliminan con ella; si no, quedarían
+    # sueltas en el Scrum Board sin que su encargado pudiera borrarlas.
+    instance_ids = [row.id for row in db.query(Task.id).filter(Task.daily_task_config_id == db_task.id)]
+    if instance_ids:
+        db.query(TaskComment).filter(TaskComment.task_id.in_(instance_ids)).delete(synchronize_session=False)
+        db.query(Task).filter(Task.id.in_(instance_ids)).delete(synchronize_session=False)
     db.delete(db_task)
     db.commit()
     return None
