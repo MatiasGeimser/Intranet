@@ -637,11 +637,15 @@
 
     function connect() {
         const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
+        if (window.IS_SERVERLESS) {
+            status.textContent = 'Conectado'; status.className = 'text-[11px] text-emerald-600 mt-0.5';
+            return;
+        }
         socket = new WebSocket(`${scheme}://${location.host}/api/admin-chat/ws`);
         socket.onopen = () => { status.textContent = 'Conectado'; status.className = 'text-[11px] text-emerald-600 mt-0.5'; };
         socket.onclose = () => {
             status.textContent = 'Reconectando...'; status.className = 'text-[11px] text-amber-600 mt-0.5';
-            setTimeout(connect, 2500);
+            setTimeout(connect, 10000);
         };
         socket.onmessage = async event => {
             const payload = JSON.parse(event.data);
@@ -841,15 +845,15 @@
             if (incomingInit.length) highestIncomingId = Math.max(...incomingInit.map(m => m.id));
 
             await sendPresenceHeartbeat();
-            presenceTimer = window.setInterval(sendPresenceHeartbeat, 5000);
-            directMessagePollTimer = window.setInterval(pollDirectMessages, 2500);
-            window.setInterval(pollIncomingMessages, 2500);
-            window.setInterval(reloadParticipants, 15000);
-            window.setInterval(loadConversations, 15000);
+            presenceTimer = pollWhileVisible(sendPresenceHeartbeat, 30000);
+            directMessagePollTimer = pollWhileVisible(pollDirectMessages, 4000);
+            pollWhileVisible(pollIncomingMessages, 10000);
+            pollWhileVisible(reloadParticipants, 60000);
+            pollWhileVisible(loadConversations, 60000);
             document.addEventListener('visibilitychange', () => {
                 if (!document.hidden && selectedContactId) { markConversationRead(selectedContactId); renderParticipants(); }
             });
-            window.setInterval(refreshPresence, 4000);
+            pollWhileVisible(refreshPresence, 30000);
         } catch (error) {
             status.textContent = 'No fue posible cargar el chat.';
             status.className = 'text-[11px] text-red-600 mt-0.5';

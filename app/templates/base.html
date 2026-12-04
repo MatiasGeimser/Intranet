@@ -215,6 +215,23 @@
         }
     </style>
     {% block extra_css %}{% endblock %}
+    <script>
+        // Consultas periódicas solo con la pestaña visible: cada petición consume CPU en Vercel.
+        // Al volver a la pestaña se ejecuta enseguida si ya pasó el intervalo.
+        window.IS_SERVERLESS = {{ 'true' if is_serverless else 'false' }};
+        window.pollWhileVisible = function (fn, ms) {
+            let last = Date.now();
+            const tick = () => {
+                if (document.hidden) return;
+                last = Date.now();
+                try { fn(); } catch (e) {}
+            };
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden && Date.now() - last >= ms) tick();
+            });
+            return window.setInterval(tick, ms);
+        };
+    </script>
 </head>
 
 <body class="h-full flex overflow-hidden">
@@ -606,6 +623,7 @@
         window.addEventListener('focus', () => keepSessionAlive(true));
         window.setInterval(() => keepSessionAlive(), 10 * 60 * 1000);
 
+
         // Función global para cerrar sesión (Logout)
         async function logout() {
             try {
@@ -924,7 +942,7 @@
         };
 
         const load=async()=>{ rendered.clear(); lastId=0; if(!selectedId){list.innerHTML='<p class="py-12 text-center text-xs text-gray-400">Selecciona una persona.</p>';return;} list.innerHTML='<p class="py-12 text-center text-xs text-gray-400">Cargando conversación...</p>'; const res=await fetchAPI(`/api/admin-chat/messages?contact_id=${selectedId}`); if(!res.ok){list.innerHTML='<p class="py-12 text-center text-xs text-red-500">No fue posible cargar la conversación.</p>';return;} const history=await res.json(); list.innerHTML=history.length?'':'<p class="py-12 text-center text-xs text-gray-400">Sin mensajes todavía.</p>'; history.forEach(render); };
-        const connect=()=>{const scheme=location.protocol==='https:'?'wss':'ws';socket=new WebSocket(`${scheme}://${location.host}/api/admin-chat/ws`);socket.onclose=()=>setTimeout(connect,2500);socket.onmessage=e=>{const p=JSON.parse(e.data);if(p.type!=='chat_message')return;const m=p.message;if(selectedId&&(m.sender.id===selectedId||m.recipient_id===selectedId))render(m);if(m.sender.id!==me&&m.recipient_id!=null){if(m.sender.id!==selectedId)latestUnreadSender=m.sender.id;triggerNotif(m.sender.name, m.content||'Adjunto');unread.textContent=String(Number(unread.textContent||0)+1);unread.classList.remove('hidden');unread.classList.add('flex');}}};
+        const connect=()=>{const scheme=location.protocol==='https:'?'wss':'ws';if(window.IS_SERVERLESS)return;socket=new WebSocket(`${scheme}://${location.host}/api/admin-chat/ws`);socket.onclose=()=>setTimeout(connect,10000);socket.onmessage=e=>{const p=JSON.parse(e.data);if(p.type!=='chat_message')return;const m=p.message;if(selectedId&&(m.sender.id===selectedId||m.recipient_id===selectedId))render(m);if(m.sender.id!==me&&m.recipient_id!=null){if(m.sender.id!==selectedId)latestUnreadSender=m.sender.id;triggerNotif(m.sender.name, m.content||'Adjunto');unread.textContent=String(Number(unread.textContent||0)+1);unread.classList.remove('hidden');unread.classList.add('flex');}}};
         const loadPeople=()=>{fetchAPI('/api/admin-chat/participants').then(r=>r.ok?r.json():[]).then(items=>{people=items;const cur=select.value;select.innerHTML='<option value="">Seleccionar agente...</option>'+people.filter(p=>p.id!==me).map(p=>`<option value="${p.id}" ${String(p.id)===String(cur)?'selected':''}>${esc(p.name)} (${esc(p.role||'Agente')})</option>`).join('')}).catch(()=>{});};
         const beat=()=>{fetchAPI('/api/admin-chat/presence/heartbeat',{method:'POST'}).catch(()=>{});};
 
@@ -999,7 +1017,7 @@
         };
 
         syncConversations();
-        setInterval(()=>{ if(!panelOpen()) syncConversations(); },20000);
+        pollWhileVisible(()=>{ if(!panelOpen()) syncConversations(); },60000);
 
         // Initialize highest incoming ID
         fetchAPI('/api/admin-chat/incoming').then(r=>r.ok?r.json():[]).then(items=>{
@@ -1007,9 +1025,9 @@
         }).catch(()=>{});
 
         loadPeople();connect();beat();
-        setInterval(beat,8000);
-        setInterval(loadPeople,20000);
-        setInterval(pollIncoming,2500);
+        pollWhileVisible(beat,30000);
+        pollWhileVisible(()=>{ if(panelOpen()) loadPeople(); },60000);
+        pollWhileVisible(pollIncoming,10000);
 
         document.addEventListener('click', ()=>{
             if('Notification' in window && Notification.permission==='default') Notification.requestPermission().catch(()=>{});
@@ -1063,7 +1081,7 @@
                 if(res.ok){const m=await res.json();render(m);}
             }catch(err){}
         };
-        setInterval(()=>{if(selectedId)fetchAPI(`/api/admin-chat/messages?after_id=${lastId}&contact_id=${selectedId}`).then(r=>r.ok?r.json():[]).then(items=>items.forEach(render)).catch(()=>{})},2500);
+        pollWhileVisible(()=>{if(selectedId&&panelOpen())fetchAPI(`/api/admin-chat/messages?after_id=${lastId}&contact_id=${selectedId}`).then(r=>r.ok?r.json():[]).then(items=>items.forEach(render)).catch(()=>{})},4000);
     })();
     </script>
     {% endif %}

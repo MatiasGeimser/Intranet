@@ -863,7 +863,7 @@
             console.warn("No fue posible actualizar el tablero:", e);
         }
     }
-    setInterval(refreshTasksLive, 15000);
+    pollWhileVisible(refreshTasksLive, 30000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshTasksLive(); });
 
     // Poblar selector de encargados (para Admin / Área Administración)

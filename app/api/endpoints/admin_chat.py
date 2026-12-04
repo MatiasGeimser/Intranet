@@ -305,7 +305,8 @@ def list_presence(
 ) -> list[dict[str, Any]]:
     cutoff = datetime.now(timezone.utc).replace(tzinfo=None)
     from datetime import timedelta
-    cutoff -= timedelta(seconds=30)
+    # Los latidos llegan cada 30 s; se deja margen para no marcar a nadie desconectado por error.
+    cutoff -= timedelta(seconds=75)
     rows = (
         db.query(AdminChatPresence, User)
         .join(User, User.id == AdminChatPresence.user_id)

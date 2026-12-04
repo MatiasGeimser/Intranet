@@ -23,6 +23,8 @@ _jinja_env = Environment(
     loader=FileSystemLoader(os.path.join("app", "templates")),
     autoescape=True
 )
+# En Vercel (serverless) no hay WebSockets: el chat funciona solo con consultas espaciadas.
+_jinja_env.globals["is_serverless"] = bool(os.getenv("VERCEL"))
 templates = Jinja2Templates(env=_jinja_env)
 
 def get_current_user_optional(request: Request, db: Session) -> Optional[User]:
